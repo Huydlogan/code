@@ -1,4 +1,4 @@
-# ARENA LEGENDS – Gameplay Core v0.2 (Giai đoạn 1–2: Combat Prototype + Combat System)
+# ARENA LEGENDS – Gameplay Core v0.3 (Giai đoạn 1–3: Prototype, Combat System, Content Expansion)
 
 Bản này là bước tiếp theo của tài liệu nghiên cứu: biến concept thành số liệu cụ thể để chơi thử.
 Mọi con số dưới đây **đã được cài vào `prototype/index.html`** (các hằng `R`, `CHARS`, `WEAPONS`). Khi chỉnh cân bằng, sửa ở code rồi cập nhật lại bảng này.
@@ -7,13 +7,14 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 
 ## 1. Phạm vi prototype
 
-| Hạng mục | Đã có (GĐ 1–2) | Để sau |
+| Hạng mục | Đã có (GĐ 1–3) | Để sau |
 |---|---|---|
-| Nhân vật | Warrior, Guardian | 4 lớp còn lại |
-| Vũ khí | Kiếm, Rìu | Thương, Song đao, Trượng, Quyền giáp |
+| Nhân vật | Warrior, Guardian, Mage, Assassin, Monk, Ranger | Awakening, skin |
+| Vũ khí | Kiếm, Rìu, Thương, Song đao, Trượng, Quyền giáp | Biến thể đòn của từng vũ khí, Weapon Evolution |
 | Kỹ năng | 3 kỹ năng / vũ khí (tấn công, phòng thủ, chiến thuật) + 1 Ultimate | Tự chọn bộ kỹ năng trước trận, nội tại |
 | Phòng thủ | Đỡ, Parry, Né, Phá thủ, Counter Hit, **Combo Breaker** | Feint, Grab |
-| Đấu trường | 1 sàn phẳng có tường | Hazard, tương tác, biến đổi |
+| Đấu trường | 4 đấu trường: cơ bản, nguy hiểm, biến đổi, đặc biệt | Đấu trường tương tác (vật thể phá hủy, công tắc) |
+| Hiệu ứng | Tia lửa khi trúng/đỡ/parry, rung màn hình, hitstop | Âm thanh, animation thật |
 | Chế độ | 2 người cùng máy, hoặc đấu với CPU | Online, xếp hạng |
 
 ## 2. Điều khiển
@@ -31,7 +32,7 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 | Phá thủ | S + F | ↓ + Tấn công |
 | Né (lăn lùi) | S + H | ↓ + Phòng thủ |
 
-Phím chung: `B` bật/tắt CPU cho P2 (ở màn chọn), `` ` `` hiện hitbox và frame, `Esc` về màn chọn.
+Phím chung: `B` bật/tắt CPU cho P2 và `N` đổi đấu trường (ở màn chọn), `` ` `` hiện hitbox và frame, `Esc` về màn chọn.
 
 ## 3. Quy tắc chung (`R`)
 
@@ -92,11 +93,16 @@ Giới hạn chống combo vô hạn:
 
 ## 6. Nhân vật
 
-| | Warrior | Guardian |
-|---|---|---|
-| Tốc độ đi | 4,2 px/frame | 3,4 px/frame |
-| Lực nhảy | 13 | 11,5 |
-| Nội tại | +15% năng lượng khi đánh trúng | −12% sát thương nhận |
+| Nhân vật | Tốc độ đi | Nhảy | Nội tại |
+|---|---|---|---|
+| Warrior | 4,2 | 13 | +15% năng lượng khi đánh trúng |
+| Guardian | 3,4 | 11,5 | −12% sát thương nhận |
+| Mage | 3,6 | 12 | +20% sát thương đạn; nhận +5% sát thương |
+| Assassin | 5,0 | 13,5 | Né chỉ 18 frame (thường 24); nhận +10% sát thương |
+| Monk | 4,4 | 13 | Cửa sổ parry 11 frame (thường 8) |
+| Ranger | 4,0 | 12,5 | Hồi kỹ năng nhanh hơn 20% |
+
+Nhân vật và vũ khí chọn độc lập (36 tổ hợp). Nội tại được thiết kế để hợp với một số vũ khí (Mage + Trượng, Ranger + Song đao…) nhưng không bắt buộc.
 
 ## 7. Frame data vũ khí
 
@@ -129,7 +135,70 @@ Cột: khởi động / đánh trúng / hồi (frame) · sát thương · tầm 
 | KN3 Chain Hook | 14 / – / 24 | 40 | ~330 | 26 / 12 | móc 11 px/frame, kéo đối thủ về trước mặt, hồi 8 s |
 | Ult: Berserk Smash | 8 / 8 / 34 | 320 | 130 | 50 / 28 | hất tung |
 
-## 8. Trận đấu mẫu (kịch bản thử nghiệm)
+### Thương: tầm xa nhất, kiểm soát khoảng cách
+
+| Đòn | Frame | Dmg | Tầm | Choáng / Đỡ | Ghi chú |
+|---|---|---|---|---|---|
+| Đánh 1 | 7 / 3 / 13 | 50 | 105 | 17 / 11 | |
+| Đánh 2 | 8 / 3 / 20 | 70 | 110 | 24 / 14 | hất tung |
+| Trên không | 6 / 5 / 10 | 55 | 90 | 18 / 10 | |
+| Phá thủ | 15 / 4 / 22 | 60 | 90 | phá thủ 45 | |
+| KN1 Piercing Thrust | 10 / 8 / 20 | 85 | 110 | 22 / 12 | lao 10 px/frame, hồi 5,5 s |
+| KN2 Sweep Guard | 3 / 26 / 22 | 80 | – | 26 / – | thế phản kích, đẩy văng xa, hồi 7 s |
+| KN3 Spear Barrage | 12 / 14 / 22 | 110 | 120 | 28 / 16 | hồi 7 s |
+| Ult: Dragon Lance | 8 / 8 / 32 | 270 | 170 | 50 / 24 | hất tung |
+
+### Song đao: nhanh nhất, combo dài, sát thương mỗi nhát thấp
+
+| Đòn | Frame | Dmg | Tầm | Choáng / Đỡ | Ghi chú |
+|---|---|---|---|---|---|
+| Đánh 1–3 | 3–4 / 2 / 7–8 | 28 / 30 / 32 | 50 | 14–15 / 8 | |
+| Đánh 4 | 5 / 3 / 16 | 55 | 55 | 22 / 12 | hất tung |
+| Trên không | 3 / 5 / 6 | 35 | 50 | 16 / 8 | |
+| Phá thủ | 17 / 4 / 24 | 45 | 50 | phá thủ 40 | yếu nhất |
+| KN1 Shadow Rush | 6 / 10 / 14 | 70 | 50 | 22 / 10 | lao 15 px/frame, hồi 4,5 s |
+| KN2 Phantom Step | 6 / – / 10 | – | – | – | dịch chuyển ra sau lưng đối thủ, hồi 7 s |
+| KN3 Throwing Knives | 8 / – / 12 | 40 | ~585 | 14 / 8 | đạn 13 px/frame, hồi 5 s |
+| Ult: Phantom Slash | 5 / 10 / 28 | 240 | 90 | 50 / 22 | hất tung |
+
+### Trượng phép: đánh tầm xa, giữ khoảng cách
+
+| Đòn | Frame | Dmg | Tầm | Choáng / Đỡ | Ghi chú |
+|---|---|---|---|---|---|
+| Đánh 1 | 7 / 4 / 14 | 45 | 80 | 17 / 11 | |
+| Đánh 2 | 9 / 4 / 20 | 60 | 85 | 22 / 14 | đẩy lùi xa, không hất tung |
+| Trên không | 6 / 6 / 10 | 45 | 70 | 16 / 10 | |
+| Phá thủ | 16 / 4 / 24 | 55 | 70 | phá thủ 45 | |
+| KN1 Arcane Bolt | 10 / – / 16 | 70 | ~800 | 20 / 12 | đạn 10 px/frame, hồi 4 s |
+| KN2 Frost Shield | 8 / – / 10 | – | – | – | giáp 2,5 s, hồi 12 s |
+| KN3 Energy Nova | 14 / 6 / 24 | 90 | 120 | 26 / 14 | đẩy văng mạnh, hồi 7 s |
+| Ult: Meteor Strike | 12 / 10 / 30 | 280 | 220 | 50 / 26 | tầm xa nhất, khởi động chậm nhất |
+
+### Quyền giáp: áp sát, hất tung, phá thủ mạnh
+
+| Đòn | Frame | Dmg | Tầm | Choáng / Đỡ | Ghi chú |
+|---|---|---|---|---|---|
+| Đánh 1–2 | 4 / 3 / 8–9 | 38 / 40 | 45 | 16 / 9 | |
+| Đánh 3 | 6 / 4 / 18 | 70 | 50 | 26 / 13 | hất tung |
+| Trên không | 4 / 5 / 8 | 45 | 45 | 18 / 10 | |
+| Phá thủ | 12 / 5 / 18 | 75 | 55 | phá thủ 55 | phá thủ nhanh nhất |
+| KN1 Meteor Punch | 9 / 8 / 18 | 95 | 50 | 28 / 14 | lao 12 px/frame, hất tung, hồi 5,5 s |
+| KN2 Palm Counter | 2 / 24 / 18 | 90 | – | 30 / – | thế phản kích nhanh, hất tung, hồi 6 s |
+| KN3 Ground Slam | 15 / 6 / 22 | 110 | 130 | 30 / 16 | hồi 7 s |
+| Ult: Dragon Fist | 6 / 8 / 30 | 300 | 70 | 55 / 26 | hất tung |
+
+## 8. Đấu trường
+
+| Đấu trường | Dạng | Quy tắc |
+|---|---|---|
+| Training Grounds | Cơ bản | Sàn phẳng, không bẫy. Dùng cho xếp hạng. |
+| Lava Forge | Nguy hiểm | Hai mép rộng 120 px là dung nham: đứng trên đó mất 25 HP/giây. Bị dồn vào góc trở nên rất nguy hiểm. |
+| Collapsing Bridge | Biến đổi | Từ giây 20, hai đầu cầu sụp dần trong 20 giây. Biên mỗi bên lùi từ x=30 vào x=170, nên sân hẹp từ 900 px còn 620 px. |
+| Sky Temple | Đặc biệt | Trọng lực 0,38 (thường 0,6), combo trên không dài hơn. Năng lượng tự hồi 4/giây. |
+
+Đấu trường tương tác (cột đá phá được, công tắc bẫy) để sau, vì cần thêm hệ thống vật thể.
+
+## 9. Trận đấu mẫu (kịch bản thử nghiệm)
 
 Warrior/Kiếm (P1) đấu Guardian/Rìu (P2):
 
@@ -141,7 +210,7 @@ Warrior/Kiếm (P1) đấu Guardian/Rìu (P2):
 
 Mục tiêu đo khi chơi thử: một chuỗi trừng phạt tối đa không vượt ~30% máu; một hiệp kéo dài 30–60 s; người mới hiểu vòng khắc chế trong vòng 5 phút.
 
-## 9. Câu hỏi cần trả lời sau khi chơi thử
+## 10. Câu hỏi cần trả lời sau khi chơi thử
 
 - Cửa sổ parry 8 frame quá dễ hay quá khó? Có nên giảm còn 6?
 - Rìu có quá chậm so với kiếm không (đánh 1: 9 so với 5 frame)?
@@ -149,3 +218,6 @@ Mục tiêu đo khi chơi thử: một chuỗi trừng phạt tối đa không v
 - Combo Breaker 50 năng lượng có quá rẻ không? Người bị combo hay dùng nó trước khi đủ 100 để tung Ultimate?
 - Chain Hook + combo rìu có khiến Rìu khắc chế Kiếm (Blade Wave) quá mạnh ở tầm xa không?
 - Iron Skin 3 s có khiến Rìu chỉ cần đánh đổi đòn thay vì đọc đối thủ không?
+- Monk + Song đao có quá khó bị đánh trúng (parry 11 frame, Phantom Step)?
+- Mage + Trượng (Arcane Bolt 84 dmg, hồi 4 s) có quá mạnh khi bắn từ xa không?
+- Lava Forge 25 HP/giây có đủ để người chơi sợ bị dồn vào góc không?
