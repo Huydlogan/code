@@ -1,4 +1,4 @@
-# ARENA LEGENDS – Gameplay Core v0.3 (Giai đoạn 1–3: Prototype, Combat System, Content Expansion)
+# ARENA LEGENDS – Gameplay Core v0.4 (Giai đoạn 1–4: Prototype, Combat System, Content Expansion, Progression)
 
 Bản này là bước tiếp theo của tài liệu nghiên cứu: biến concept thành số liệu cụ thể để chơi thử.
 Mọi con số dưới đây **đã được cài vào `prototype/index.html`** (các hằng `R`, `CHARS`, `WEAPONS`). Khi chỉnh cân bằng, sửa ở code rồi cập nhật lại bảng này.
@@ -7,7 +7,7 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 
 ## 1. Phạm vi prototype
 
-| Hạng mục | Đã có (GĐ 1–3) | Để sau |
+| Hạng mục | Đã có (GĐ 1–4) | Để sau |
 |---|---|---|
 | Nhân vật | Warrior, Guardian, Mage, Assassin, Monk, Ranger | Awakening, skin |
 | Vũ khí | Kiếm, Rìu, Thương, Song đao, Trượng, Quyền giáp | Biến thể đòn của từng vũ khí, Weapon Evolution |
@@ -15,6 +15,7 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 | Phòng thủ | Đỡ, Parry, Né, Phá thủ, Counter Hit, **Combo Breaker** | Feint, Grab |
 | Đấu trường | 4 đấu trường: cơ bản, nguy hiểm, biến đổi, đặc biệt | Đấu trường tương tác (vật thể phá hủy, công tắc) |
 | Hiệu ứng | Tia lửa khi trúng/đỡ/parry, rung màn hình, hitstop | Âm thanh, animation thật |
+| Tiến trình | Cấp/XP, xu, mở khóa theo cấp, nhiệm vụ, trang phục; lưu trên máy | Thành thạo theo nhân vật/vũ khí, biến thể kỹ năng, xếp hạng (GĐ 5) |
 | Chế độ | 2 người cùng máy, hoặc đấu với CPU | Online, xếp hạng |
 
 ## 2. Điều khiển
@@ -32,7 +33,7 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 | Phá thủ | S + F | ↓ + Tấn công |
 | Né (lăn lùi) | S + H | ↓ + Phòng thủ |
 
-Phím chung: `B` bật/tắt CPU cho P2 và `N` đổi đấu trường (ở màn chọn), `` ` `` hiện hitbox và frame, `Esc` về màn chọn.
+Phím chung: `B` bật/tắt CPU cho P2, `N` đổi đấu trường, `P` mở hồ sơ (ở màn chọn), `` ` `` hiện hitbox và frame, `Esc` về màn chọn.
 
 ## 3. Quy tắc chung (`R`)
 
@@ -198,7 +199,56 @@ Cột: khởi động / đánh trúng / hồi (frame) · sát thương · tầm 
 
 Đấu trường tương tác (cột đá phá được, công tắc bẫy) để sau, vì cần thêm hệ thống vật thể.
 
-## 9. Trận đấu mẫu (kịch bản thử nghiệm)
+## 9. Tiến trình
+
+Nguyên tắc từ tài liệu nghiên cứu: **tiến trình tạo sự đa dạng, không tạo khoảng cách sức mạnh**. Vì vậy không có nâng cấp máu, sát thương hay phòng thủ. Người chơi lâu năm chỉ có nhiều lựa chọn hơn, không mạnh hơn.
+
+Hồ sơ thuộc về P1 và được lưu trong trình duyệt (`localStorage`, khóa `arenaLegends.profile.v1`). Dữ liệu lưu được kiểm tra khi tải; nếu hỏng hoặc sai thì dùng hồ sơ mới. Ở màn chọn bấm `P` để mở hồ sơ.
+
+### Thưởng cuối trận
+
+| | XP | Xu |
+|---|---|---|
+| Thắng trận | 100 | 50 |
+| Thua trận | 40 | 20 |
+| Mỗi hiệp thắng | +10 | – |
+| Mỗi nhiệm vụ hoàn thành | +50 | +60 |
+
+Lên cấp cần `100 × cấp hiện tại` XP: cấp 1→2 cần 100, cấp 2→3 cần 200…
+
+### Mở khóa theo cấp
+
+| Cấp | Nhân vật | Vũ khí |
+|---|---|---|
+| 1 | Warrior, Guardian | Kiếm, Rìu |
+| 2 | | Thương |
+| 3 | Mage | |
+| 4 | | Song đao |
+| 5 | Assassin | |
+| 6 | | Trượng |
+| 7 | Monk | |
+| 8 | | Quyền giáp |
+| 9 | Ranger | |
+
+Màn chọn bỏ qua nội dung chưa mở. CPU vẫn có thể dùng nội dung bị khóa, để người chơi thấy trước thứ mình sắp mở. Cả 4 đấu trường đều mở sẵn.
+
+### Nhiệm vụ
+
+Luôn có 3 nhiệm vụ đang mở. Tiến độ cộng dồn qua nhiều trận. Nhiệm vụ nào xong thì được thay bằng nhiệm vụ tiếp theo trong vòng, không trùng nhiệm vụ đang mở.
+
+Thắng 1 trận · Phản đòn 5 lần · Gây 3 Counter Hit · Phá thủ 3 lần · Dùng Bứt phá 2 lần · Đạt combo 5 hit (tính combo dài nhất, không cộng dồn) · Đánh trúng chiêu cuối 2 lần · Chơi 3 trận.
+
+### Trang phục
+
+Trang phục chỉ đổi màu nhân vật của P1. Đã mua thì dùng được cho mọi nhân vật.
+
+| Trang phục | Giá |
+|---|---|
+| Mặc định | 0 |
+| Hoàng kim, Bóng đêm | 150 xu |
+| Băng giá, Hồng ngọc | 200 xu |
+
+## 10. Trận đấu mẫu (kịch bản thử nghiệm)
 
 Warrior/Kiếm (P1) đấu Guardian/Rìu (P2):
 
@@ -210,7 +260,7 @@ Warrior/Kiếm (P1) đấu Guardian/Rìu (P2):
 
 Mục tiêu đo khi chơi thử: một chuỗi trừng phạt tối đa không vượt ~30% máu; một hiệp kéo dài 30–60 s; người mới hiểu vòng khắc chế trong vòng 5 phút.
 
-## 10. Câu hỏi cần trả lời sau khi chơi thử
+## 11. Câu hỏi cần trả lời sau khi chơi thử
 
 - Cửa sổ parry 8 frame quá dễ hay quá khó? Có nên giảm còn 6?
 - Rìu có quá chậm so với kiếm không (đánh 1: 9 so với 5 frame)?
@@ -221,3 +271,5 @@ Mục tiêu đo khi chơi thử: một chuỗi trừng phạt tối đa không v
 - Monk + Song đao có quá khó bị đánh trúng (parry 11 frame, Phantom Step)?
 - Mage + Trượng (Arcane Bolt 84 dmg, hồi 4 s) có quá mạnh khi bắn từ xa không?
 - Lava Forge 25 HP/giây có đủ để người chơi sợ bị dồn vào góc không?
+- Mở hết nội dung (cấp 9) mất khoảng 15–20 trận. Như vậy là quá nhanh hay quá chậm?
+- Nhiệm vụ có khiến người chơi chơi lệch đi (chỉ chờ parry để làm nhiệm vụ) không?

@@ -17,7 +17,7 @@
   &nbsp; <b>P2:</b> mũi tên, <kbd>Num1</kbd>/<kbd>.</kbd> đánh, <kbd>Num2</kbd>/<kbd>/</kbd> kỹ năng, <kbd>Num3</kbd>/<kbd>Shift phải</kbd> phòng thủ, <kbd>Num5</kbd>/<kbd>'</kbd> chiêu cuối.<br>
   Kỹ năng: Kỹ năng = kỹ năng 1, lùi + Kỹ năng = kỹ năng 2 (phòng thủ), ↓ + Kỹ năng = kỹ năng 3 (chiến thuật). Bị combo từ 2 hit: bấm Phòng thủ để <b>Bứt phá</b> (50 năng lượng).<br>
   Phòng thủ: giữ để đỡ; bấm đúng lúc đối thủ ra đòn (8 frame đầu) để <b>phản đòn</b>. Phá thủ thắng đỡ/phản đòn; đòn nhanh ngắt được phá thủ.
-  &nbsp; <kbd>B</kbd> bật/tắt CPU, <kbd>N</kbd> đổi đấu trường (màn chọn), <kbd>`</kbd> hiện hitbox, <kbd>Esc</kbd> về màn chọn. Thông số: xem GAMEPLAY_CORE.md.
+  &nbsp; <kbd>B</kbd> bật/tắt CPU, <kbd>N</kbd> đổi đấu trường, <kbd>P</kbd> hồ sơ (màn chọn), <kbd>`</kbd> hiện hitbox, <kbd>Esc</kbd> về màn chọn. Thông số: xem GAMEPLAY_CORE.md.
 </div>
 <script>
 'use strict';
@@ -124,6 +124,75 @@ const ARENAS = [
   { name: 'Collapsing Bridge', desc: 'Từ giây 20, hai đầu cầu sụp dần trong 20 giây', sky: '#14202a', floor: '#33404a', shrink: { start: 20, over: 20, to: 170 } },
   { name: 'Sky Temple', desc: 'Trọng lực thấp, năng lượng tự hồi 4/giây', sky: '#1d1a33', floor: '#3b3560', grav: 0.38, enRegen: 4 },
 ];
+
+// ===== Tiến trình (Giai đoạn 4) – không có nâng cấp chỉ số, chỉ mở khóa lối chơi và trang phục =====
+const SAVE_KEY = 'arenaLegends.profile.v1';
+const UNLOCK = { chars: [1, 1, 3, 5, 7, 9], weapons: [1, 1, 2, 4, 6, 8] };  // cấp cần để mở, theo thứ tự CHARS / WEAPONS
+const SKINS = [
+  { name: 'Mặc định', price: 0 },
+  { name: 'Hoàng kim', color: '#d4af37', price: 150 },
+  { name: 'Bóng đêm', color: '#546e7a', price: 150 },
+  { name: 'Băng giá', color: '#80deea', price: 200 },
+  { name: 'Hồng ngọc', color: '#ec407a', price: 200 },
+];
+const QUESTS = [
+  { text: 'Thắng 1 trận', key: 'wins', goal: 1 },
+  { text: 'Phản đòn thành công 5 lần', key: 'parry', goal: 5 },
+  { text: 'Gây 3 Counter Hit', key: 'counter', goal: 3 },
+  { text: 'Phá thủ thành công 3 lần', key: 'gb', goal: 3 },
+  { text: 'Dùng Bứt phá 2 lần', key: 'burst', goal: 2 },
+  { text: 'Đạt combo 5 hit', key: 'combo', goal: 5, max: true },
+  { text: 'Đánh trúng chiêu cuối 2 lần', key: 'ult', goal: 2 },
+  { text: 'Chơi 3 trận', key: 'matches', goal: 3 },
+];
+const REWARD = { winXp: 100, lossXp: 40, roundXp: 10, winCoin: 50, lossCoin: 20, questXp: 50, questCoin: 60 };
+const xpNeed = lv => 100 * lv;
+const newProfile = () => ({ level: 1, xp: 0, coins: 0, skins: [0], skin: 0, quests: [0, 1, 2].map(q => ({ q, p: 0 })), nextQuest: 3, matches: 0, wins: 0 });
+function parseProfile(str) {  // dữ liệu lưu có thể hỏng hoặc bị sửa tay: kiểm tra rồi mới dùng
+  try {
+    const p = JSON.parse(str);
+    const ok = p && Number.isInteger(p.level) && p.level >= 1 && Number.isFinite(p.xp) && Number.isFinite(p.coins) && p.coins >= 0
+      && Array.isArray(p.skins) && p.skins.every(i => SKINS[i]) && SKINS[p.skin] && p.skins.includes(p.skin)
+      && Array.isArray(p.quests) && p.quests.length === 3 && p.quests.every(x => QUESTS[x.q] && Number.isFinite(x.p));
+    if (ok) return { ...newProfile(), ...p };
+  } catch (e) {}
+  return newProfile();
+}
+function loadProfile() { try { return parseProfile(localStorage.getItem(SAVE_KEY)); } catch (e) { return newProfile(); } }
+function saveProfile() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(profile)); } catch (e) {} }
+let profile = loadProfile();
+const unlocked = (kind, i, p = profile) => p.level >= UNLOCK[kind][i];
+
+function nextQuest(p) {  // nhiệm vụ kế tiếp trong vòng, không trùng nhiệm vụ đang mở
+  for (let k = 0; k < QUESTS.length; k++) {
+    const id = (p.nextQuest + k) % QUESTS.length;
+    if (!p.quests.some(x => x.q === id)) { p.nextQuest = (id + 1) % QUESTS.length; return { q: id, p: 0 }; }
+  }
+}
+// Cộng thưởng cuối trận vào hồ sơ p; st = số liệu trận của P1. Trả về tóm tắt để hiện lên màn kết thúc.
+function applyMatch(p, st, won, roundsWon) {
+  const s = { xp: (won ? REWARD.winXp : REWARD.lossXp) + REWARD.roundXp * roundsWon, coins: won ? REWARD.winCoin : REWARD.lossCoin,
+    quests: [], levels: [], unlocks: [] };
+  st = { ...st, wins: won ? 1 : 0, matches: 1 };
+  p.matches++; if (won) p.wins++;
+  for (let i = 0; i < p.quests.length; i++) {
+    const q = QUESTS[p.quests[i].q], v = st[q.key] || 0;
+    p.quests[i].p = q.max ? Math.max(p.quests[i].p, v) : p.quests[i].p + v;
+    if (p.quests[i].p >= q.goal) { s.quests.push(q.text); s.xp += REWARD.questXp; s.coins += REWARD.questCoin; p.quests[i] = nextQuest(p); }
+  }
+  p.coins += s.coins; p.xp += s.xp;
+  while (p.xp >= xpNeed(p.level)) {
+    p.xp -= xpNeed(p.level); p.level++; s.levels.push(p.level);
+    UNLOCK.chars.forEach((lv, i) => lv === p.level && s.unlocks.push(CHARS[i].name));
+    UNLOCK.weapons.forEach((lv, i) => lv === p.level && s.unlocks.push(WEAPONS[i].name));
+  }
+  return s;
+}
+function buySkin(p, i) {
+  if (p.skins.includes(i)) { p.skin = i; return 'equip'; }
+  if (p.coins < SKINS[i].price) return 'poor';
+  p.coins -= SKINS[i].price; p.skins.push(i); p.skin = i; return 'buy';
+}
 const KEYS = [
   { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], atk: ['KeyF'], skl: ['KeyG'], def: ['KeyH'], ult: ['KeyT'] },
   { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
@@ -134,6 +203,7 @@ const KEYS = [
 const held = new Set();
 const fx = { freeze: 0, texts: [], parts: [], shake: 0 };
 let arena = ARENAS[0], arenaIdx = 0, bL = 30, bR = W - 30;
+let mstats = null, matchSummary = null, skinCur = 0, profileMsg = '';  // mstats: số liệu trận hiện tại của P1
 let scene = 'select', sceneT = 0, frame = 0, cpu = true, showBoxes = false;
 let F = [], P = [], timer = 0, wins = [0, 0], round = 1, roundMsg = '';
 const sel = [{ c: 0, w: 0, ready: false }, { c: 1, w: 1, ready: false }];
@@ -156,6 +226,10 @@ function text(f, s, col = '#fff') { fx.texts.push({ x: f.x, y: f.y - 130, s, col
 function spark(x, y, col, n) {
   for (let i = 0; i < n; i++)
     fx.parts.push({ x, y, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 6, col, t: 18 + (Math.random() * 12 | 0) });
+}
+function note(f, key, n = 1) {  // ghi số liệu nhiệm vụ, chỉ cho P1 trong trận thật
+  if (!mstats || f.i !== 0) return;
+  mstats[key] = key === 'combo' ? Math.max(mstats[key] || 0, n) : (mstats[key] || 0) + n;
 }
 function gain(f, n) { f.en = Math.min(100, f.en + n); }
 function tryUlt(f) {
@@ -184,7 +258,7 @@ function step(f, o) {
     if (Math.abs(o.x - f.x) < R.burstRange && o.st !== 'ko') {
       setSt(o, 'hit', R.burstStun); o.vx = (o.x > f.x ? 1 : -1) * 12; o.combo = 0;
     }
-    fx.freeze = 12; fx.shake = 10; text(f, 'BỨT PHÁ!', '#ffd54a');
+    fx.freeze = 12; fx.shake = 10; text(f, 'BỨT PHÁ!', '#ffd54a'); note(f, 'burst');
   }
 
   if (actionable(f)) {
@@ -276,7 +350,7 @@ function resolve(a, v, src = a) {
   if (k === 'gb') {
     if (v.st === 'guard' || v.st === 'grdRel' || (v.st === 'atk' && v.mv.type === 'stance')) {
       setSt(v, 'stag', m.stagger); v.vx = a.face * 3; hurt(v, m.dmg);
-      fx.freeze = 10; fx.shake = 8; text(v, 'PHÁ THỦ!', '#ff9f43'); gain(a, R.enHit);
+      fx.freeze = 10; fx.shake = 8; text(v, 'PHÁ THỦ!', '#ff9f43'); gain(a, R.enHit); note(a, 'gb');
       spark(v.x, v.y - 60, '#ff9f43', 14);
       return 'guardbreak';
     }
@@ -290,7 +364,7 @@ function resolve(a, v, src = a) {
   }
   if (v.st === 'guard' && facing && v.parryOk && v.t <= parryWin(v) && k !== 'ult') {
     if (k !== 'proj') { setSt(a, 'stun', R.parryStun); a.vx = -a.face * 2; }
-    v.st = 'idle'; gain(v, R.enParry); spark(v.x + v.face * 25, v.y - 60, '#ffffff', 12);
+    v.st = 'idle'; gain(v, R.enParry); note(v, 'parry'); spark(v.x + v.face * 25, v.y - 60, '#ffffff', 12);
     fx.freeze = 14; text(v, 'PHẢN ĐÒN!', '#7ee8fa');
     return 'parry';
   }
@@ -321,6 +395,7 @@ function hit(a, v, m, counter, src = a) {
   fx.freeze = counter ? 10 : 5;
   spark(v.x, v.y - 60, counter ? '#ff5e7e' : '#ffe082', counter ? 14 : 8);
   if (counter || m.launch || src.kind === 'ult') fx.shake = src.kind === 'ult' ? 14 : 6;
+  note(a, 'combo', n); if (counter) note(a, 'counter'); if (src.kind === 'ult') note(a, 'ult');
   if (counter) text(v, 'COUNTER!', '#ff5e7e');
   return counter ? 'counter' : 'hit';
 }
@@ -404,24 +479,46 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => held.delete(e.code));
 addEventListener('blur', () => held.clear());
 
+// lựa chọn kế tiếp đã mở khóa (vị trí 0 luôn mở ở cấp 1 nên vòng lặp luôn dừng)
+function openStep(cur, d, kind) {
+  const len = UNLOCK[kind].length;
+  let n = cur;
+  do n = (n + d + len) % len; while (!unlocked(kind, n));
+  return n;
+}
+function fixSel() { sel.forEach(s => { if (!unlocked('chars', s.c)) s.c = 0; if (!unlocked('weapons', s.w)) s.w = 0; }); }
+function finishMatch() { matchSummary = applyMatch(profile, mstats || {}, wins[0] > wins[1], wins[0]); mstats = null; saveProfile(); }
+
 function onKey(c) {
   if (c === 'Backquote') showBoxes = !showBoxes;
   if (c === 'Escape') { scene = 'select'; sel.forEach(s => s.ready = false); }
-  if (scene === 'select') {
-    const s0 = sel[0], s1 = sel[1], cyc = (n, d, len) => (n + d + len) % len;
+  if (scene === 'profile') {
+    if (c === 'KeyA' || c === 'ArrowLeft') skinCur = (skinCur + SKINS.length - 1) % SKINS.length;
+    if (c === 'KeyD' || c === 'ArrowRight') skinCur = (skinCur + 1) % SKINS.length;
+    if (c === 'KeyF') {
+      profileMsg = { equip: 'Đã trang bị', buy: 'Đã mua và trang bị', poor: 'Không đủ xu' }[buySkin(profile, skinCur)];
+      saveProfile();
+    }
+    if (c === 'KeyX' && confirm('Xóa toàn bộ cấp, xu, trang phục và nhiệm vụ?')) {
+      profile = newProfile(); saveProfile(); fixSel(); profileMsg = 'Đã xóa tiến trình';
+    }
+    if (c === 'KeyP') scene = 'select';
+  } else if (scene === 'select') {
+    const s0 = sel[0], s1 = sel[1];
+    if (c === 'KeyP') { scene = 'profile'; profileMsg = ''; skinCur = profile.skin; return; }
     if (!s0.ready) {
-      if (c === 'KeyA' || c === 'KeyD') s0.c = cyc(s0.c, c === 'KeyD' ? 1 : -1, CHARS.length);
-      if (c === 'KeyW' || c === 'KeyS') s0.w = cyc(s0.w, 1, WEAPONS.length);
+      if (c === 'KeyA' || c === 'KeyD') s0.c = openStep(s0.c, c === 'KeyD' ? 1 : -1, 'chars');
+      if (c === 'KeyW' || c === 'KeyS') s0.w = openStep(s0.w, 1, 'weapons');
     }
     if (c === 'KeyF') s0.ready = true;
     if (c === 'KeyB') cpu = !cpu;
     if (c === 'KeyN') arenaIdx = (arenaIdx + 1) % ARENAS.length;
     if (!cpu && !s1.ready) {
-      if (c === 'ArrowLeft' || c === 'ArrowRight') s1.c = cyc(s1.c, c === 'ArrowRight' ? 1 : -1, CHARS.length);
-      if (c === 'ArrowUp' || c === 'ArrowDown') s1.w = cyc(s1.w, 1, WEAPONS.length);
+      if (c === 'ArrowLeft' || c === 'ArrowRight') s1.c = openStep(s1.c, c === 'ArrowRight' ? 1 : -1, 'chars');
+      if (c === 'ArrowUp' || c === 'ArrowDown') s1.w = openStep(s1.w, 1, 'weapons');
     }
     if (!cpu && KEYS[1].atk.includes(c)) s1.ready = true;
-    if (s0.ready && (cpu || s1.ready)) { wins = [0, 0]; round = 1; startRound(); }
+    if (s0.ready && (cpu || s1.ready)) { wins = [0, 0]; round = 1; mstats = {}; matchSummary = null; startRound(); }
   } else if (scene === 'matchEnd' && (c === 'Enter' || c === 'KeyF')) {
     scene = 'select'; sel.forEach(s => s.ready = false);
   }
@@ -432,6 +529,7 @@ function startRound() {
   if (cpu) { sel[1].c = Math.random() * CHARS.length | 0; sel[1].w = Math.random() * WEAPONS.length | 0; }
   arena = ARENAS[arenaIdx]; bL = 30; bR = W - 30; fx.parts = []; fx.shake = 0;
   F = sel.map((s, i) => mkFighter(i, CHARS[s.c], WEAPONS[s.w]));
+  F[0].skinColor = SKINS[profile.skin].color;
   timer = R.roundTime * 60; fx.texts = []; P = []; fx.freeze = 0; Object.assign(aiS, { t: 0, move: null, guard: 0 });
   scene = 'intro'; sceneT = 0;
 }
@@ -467,7 +565,7 @@ function tick() {
       scene = 'roundEnd'; sceneT = 0;
     }
   } else if (sceneT > 150) {
-    if (wins.some(n => n >= R.winsNeeded)) { scene = 'matchEnd'; sceneT = 0; }
+    if (wins.some(n => n >= R.winsNeeded)) { scene = 'matchEnd'; sceneT = 0; finishMatch(); }
     else { round++; startRound(); }
   }
 }
@@ -478,7 +576,7 @@ function drawFighter(f) {
   const inv = invuln(f) && f.st === 'dodge';
   g.globalAlpha = inv ? 0.4 : 1;
   const flash = f.st === 'hit' && f.t < 4;
-  const col = flash ? '#fff' : f.ch.color;
+  const col = flash ? '#fff' : (f.skinColor || f.ch.color);
   const ko = f.st === 'ko';
   if (ko) g.rotate(-f.face * Math.min(1.4, f.t * 0.08));
   // thân
@@ -589,17 +687,58 @@ function drawSelect() {
   });
   const ar = ARENAS[arenaIdx];
   center(`Đấu trường (N): ${ar.name} – ${ar.desc}`, 440, 16, '#ffd54a');
-  center(`B: ${cpu ? 'đang đấu với CPU – bấm để chơi 2 người' : 'đang chơi 2 người – bấm để đấu CPU'}`, 470, 16, '#aaa');
+  center(`B: ${cpu ? 'đang đấu với CPU – bấm để chơi 2 người' : 'đang chơi 2 người – bấm để đấu CPU'}`, 468, 16, '#aaa');
+  const nC = UNLOCK.chars.filter((_, i) => unlocked('chars', i)).length, nW = UNLOCK.weapons.filter((_, i) => unlocked('weapons', i)).length;
+  center(`Cấp ${profile.level} · ${profile.coins} xu · đã mở ${nC}/${CHARS.length} nhân vật, ${nW}/${WEAPONS.length} vũ khí · P: hồ sơ, nhiệm vụ, trang phục`, 500, 15, '#b39ddb');
+}
+
+function drawProfile() {
+  const p = profile;
+  center('HỒ SƠ & TIẾN TRÌNH', 50, 28);
+  g.textAlign = 'left'; g.fillStyle = '#ddd'; g.font = '16px sans-serif';
+  g.fillText(`Cấp ${p.level}   ·   XP ${p.xp}/${xpNeed(p.level)}   ·   ${p.coins} xu   ·   ${p.matches} trận, thắng ${p.wins}`, 60, 88);
+  bar(60, 98, 840, 8, p.xp / xpNeed(p.level), '#7e57c2');
+
+  g.fillStyle = '#ffd54a'; g.font = 'bold 17px sans-serif'; g.fillText('Nhiệm vụ', 60, 140);
+  g.font = '15px sans-serif';
+  p.quests.forEach((x, k) => {
+    const q = QUESTS[x.q];
+    g.fillStyle = '#ddd';
+    g.fillText(`• ${q.text}   ${Math.min(x.p, q.goal)}/${q.goal}   (+${REWARD.questXp} XP, +${REWARD.questCoin} xu)`, 70, 166 + k * 24);
+  });
+
+  g.fillStyle = '#ffd54a'; g.font = 'bold 17px sans-serif'; g.fillText('Mở khóa tiếp theo', 520, 140);
+  g.font = '15px sans-serif'; g.fillStyle = '#ddd';
+  const next = [...UNLOCK.chars.map((lv, i) => [lv, 'Nhân vật ' + CHARS[i].name]), ...UNLOCK.weapons.map((lv, i) => [lv, 'Vũ khí ' + WEAPONS[i].name])]
+    .filter(([lv]) => lv > p.level).sort((a, b) => a[0] - b[0]).slice(0, 4);
+  (next.length ? next : [[0, 'Đã mở khóa toàn bộ']]).forEach(([lv, s], k) => g.fillText(lv ? `Cấp ${lv}: ${s}` : s, 530, 166 + k * 24));
+
+  g.fillStyle = '#ffd54a'; g.font = 'bold 17px sans-serif'; g.fillText('Trang phục (chỉ đổi màu, không cộng chỉ số)', 60, 290);
+  SKINS.forEach((s, k) => {
+    const x = 60 + k * 172, y = 305, owned = p.skins.includes(k);
+    g.fillStyle = k === skinCur ? '#3a4256' : '#252b3b'; g.fillRect(x, y, 160, 110);
+    if (k === skinCur) { g.strokeStyle = '#ffd54a'; g.lineWidth = 2; g.strokeRect(x, y, 160, 110); }
+    g.fillStyle = s.color || CHARS[sel[0].c].color; g.fillRect(x + 66, y + 14, 28, 44);
+    g.beginPath(); g.arc(x + 80, y + 10, 9, 0, 7); g.fill();
+    g.fillStyle = '#ddd'; g.textAlign = 'center'; g.font = '14px sans-serif';
+    g.fillText(s.name, x + 80, y + 78);
+    g.fillStyle = p.skin === k ? '#66bb6a' : owned ? '#aaa' : '#ffd54a';
+    g.fillText(p.skin === k ? 'Đang dùng' : owned ? 'Đã có' : `${s.price} xu`, x + 80, y + 98);
+    g.textAlign = 'left';
+  });
+  if (profileMsg) center(profileMsg, 450, 16, '#7ee8fa');
+  center('A/D chọn · F mua/trang bị · X xóa tiến trình · P hoặc Esc quay lại', 500, 15, '#aaa');
 }
 
 function draw() {
-  const ar = scene === 'select' ? ARENAS[0] : arena;
+  const menu = scene === 'select' || scene === 'profile';
+  const ar = menu ? ARENAS[0] : arena;
   g.fillStyle = ar.sky; g.fillRect(0, 0, W, H);
   g.save();
   if (fx.shake > 0) g.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
   g.fillStyle = ar.floor; g.fillRect(-20, GROUND, W + 40, H - GROUND);
   g.fillStyle = '#ffffff22'; g.fillRect(-20, GROUND, W + 40, 3);
-  if (scene === 'select') { g.restore(); return drawSelect(); }
+  if (menu) { g.restore(); return scene === 'select' ? drawSelect() : drawProfile(); }
   if (ar.lava) {
     g.fillStyle = frame % 20 < 10 ? '#ff5722' : '#ff7043';
     g.fillRect(-20, GROUND, ar.lava + 20, 8); g.fillRect(W - ar.lava, GROUND, ar.lava + 20, 8);
@@ -626,8 +765,17 @@ function draw() {
   if (scene === 'intro') center(sceneT < 60 ? `HIỆP ${round}` : 'FIGHT!', 250);
   if (scene === 'roundEnd') center(roundMsg, 250, 36);
   if (scene === 'matchEnd') {
-    center(`P${wins[0] > wins[1] ? 1 : 2} THẮNG TRẬN  ${wins[0]} – ${wins[1]}`, 240, 44, '#ffd54a');
-    center('Enter để chơi lại', 290, 18, '#ccc');
+    g.fillStyle = '#000000aa'; g.fillRect(0, 170, W, 260);
+    center(`P${wins[0] > wins[1] ? 1 : 2} THẮNG TRẬN  ${wins[0]} – ${wins[1]}`, 220, 44, '#ffd54a');
+    const s = matchSummary;
+    if (s) {
+      const lines = [`Phần thưởng P1: +${s.xp} XP · +${s.coins} xu`];
+      s.quests.forEach(q => lines.push(`Hoàn thành nhiệm vụ: ${q}`));
+      s.levels.forEach(lv => lines.push(`LÊN CẤP ${lv}!`));
+      if (s.unlocks.length) lines.push(`Mở khóa: ${s.unlocks.join(', ')}`);
+      lines.forEach((t, k) => center(t, 262 + k * 26, 17, k === 0 ? '#fff' : '#7ee8fa'));
+    }
+    center('Enter để chơi lại', 410, 16, '#ccc');
   }
 }
 
@@ -716,6 +864,35 @@ if (location.search.includes('test')) {
     timer = R.roundTime * 60; updateBounds();
     check(bL === 30, 'Collapsing Bridge: đầu hiệp chưa sụp'); }
   arena = ARENAS[0]; updateBounds(); frame = 0; timer = 0;
+
+  // Giai đoạn 4 – chỉ dùng hồ sơ tạm, không đụng dữ liệu đã lưu
+  { const p = newProfile();
+    check([0, 1, 2, 3, 4, 5].filter(i => unlocked('chars', i, p)).length === 2 && unlocked('weapons', 1, p) && !unlocked('weapons', 2, p),
+      'Hồ sơ mới: chỉ mở Warrior/Guardian và Kiếm/Rìu'); }
+  { const p = newProfile(), s = applyMatch(p, {}, true, 2);
+    // 100 + 2·10 XP thắng, +50 XP nhiệm vụ "Thắng 1 trận" = 170 → lên cấp 2 (cần 100), dư 70
+    check(p.level === 2 && p.xp === 70 && p.coins === 110 && s.unlocks.includes('Thương') && s.quests.length === 1,
+      'Thắng trận: cộng XP/xu, hoàn thành nhiệm vụ, lên cấp và mở khóa'); }
+  { const p = newProfile(); applyMatch(p, {}, true, 2);
+    check(p.quests.map(x => x.q).sort().join() === '1,2,3', 'Nhiệm vụ xong được thay bằng nhiệm vụ mới'); }
+  { const p = newProfile(); applyMatch(p, { parry: 5, counter: 3 }, true, 2);
+    const ids = p.quests.map(x => x.q);
+    check(new Set(ids).size === 3 && !ids.includes(1) && !ids.includes(2), 'Nhiều nhiệm vụ xong cùng lúc không bị trùng nhiệm vụ mới'); }
+  { const p = newProfile(), ci = QUESTS.findIndex(q => q.max); p.quests[0] = { q: ci, p: 3 };
+    applyMatch(p, { combo: 4 }, false, 0);
+    check(p.quests[0].p === 4, 'Nhiệm vụ combo lấy combo dài nhất, không cộng dồn'); }
+  { const p = newProfile(); applyMatch(p, {}, false, 0);
+    check(p.level === 1 && p.xp === 40 && p.coins === 20 && p.quests[0].p === 0, 'Thua trận: vẫn có thưởng nhỏ'); }
+  { const p = newProfile();
+    const r1 = buySkin(p, 1); p.coins = 200; const r2 = buySkin(p, 1), r3 = buySkin(p, 0);
+    check(r1 === 'poor' && r2 === 'buy' && p.coins === 50 && r3 === 'equip' && p.skin === 0, 'Mua và trang bị trang phục'); }
+  check(parseProfile('{hỏng').level === 1 && parseProfile(JSON.stringify({ ...newProfile(), coins: -5 })).coins === 0
+    && parseProfile(JSON.stringify({ ...newProfile(), level: 4 })).level === 4, 'Dữ liệu lưu hỏng hoặc sai được bỏ qua');
+  { const saved = profile; profile = newProfile();
+    check(openStep(1, 1, 'chars') === 0 && openStep(0, -1, 'weapons') === 1, 'Màn chọn bỏ qua nội dung chưa mở');
+    profile = saved; }
+  { mstats = {}; const [a, b] = mk(); note(b, 'parry'); note(a, 'combo', 4); note(a, 'combo', 2);
+    check(!mstats.parry && mstats.combo === 4, 'Chỉ ghi số liệu nhiệm vụ cho P1'); mstats = null; }
 
   fx.freeze = 0; fx.texts = []; fx.parts = []; fx.shake = 0; P = [];
   console.log(`Self-check: ${ok}/${total} đạt`);
