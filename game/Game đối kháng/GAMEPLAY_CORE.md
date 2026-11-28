@@ -1,4 +1,4 @@
-# ARENA LEGENDS – Gameplay Core v0.4 (Giai đoạn 1–4: Prototype, Combat System, Content Expansion, Progression)
+# ARENA LEGENDS – Gameplay Core v0.5 (Giai đoạn 1–5: Prototype, Combat System, Content, Progression, Multiplayer)
 
 Bản này là bước tiếp theo của tài liệu nghiên cứu: biến concept thành số liệu cụ thể để chơi thử.
 Mọi con số dưới đây **đã được cài vào `prototype/index.html`** (các hằng `R`, `CHARS`, `WEAPONS`). Khi chỉnh cân bằng, sửa ở code rồi cập nhật lại bảng này.
@@ -7,7 +7,7 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 
 ## 1. Phạm vi prototype
 
-| Hạng mục | Đã có (GĐ 1–4) | Để sau |
+| Hạng mục | Đã có (GĐ 1–5) | Để sau |
 |---|---|---|
 | Nhân vật | Warrior, Guardian, Mage, Assassin, Monk, Ranger | Awakening, skin |
 | Vũ khí | Kiếm, Rìu, Thương, Song đao, Trượng, Quyền giáp | Biến thể đòn của từng vũ khí, Weapon Evolution |
@@ -15,7 +15,8 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 | Phòng thủ | Đỡ, Parry, Né, Phá thủ, Counter Hit, **Combo Breaker** | Feint, Grab |
 | Đấu trường | 4 đấu trường: cơ bản, nguy hiểm, biến đổi, đặc biệt | Đấu trường tương tác (vật thể phá hủy, công tắc) |
 | Hiệu ứng | Tia lửa khi trúng/đỡ/parry, rung màn hình, hitstop | Âm thanh, animation thật |
-| Tiến trình | Cấp/XP, xu, mở khóa theo cấp, nhiệm vụ, trang phục; lưu trên máy | Thành thạo theo nhân vật/vũ khí, biến thể kỹ năng, xếp hạng (GĐ 5) |
+| Tiến trình | Cấp/XP, xu, mở khóa theo cấp, nhiệm vụ, trang phục; lưu trên máy | Thành thạo theo nhân vật/vũ khí, biến thể kỹ năng |
+| Chế độ | 2 người cùng máy, đấu CPU, **xếp hạng** (Elo, đấu CPU), **trực tuyến 1v1** (P2P) | Ghép trận tự động, bảng xếp hạng chung, phần thưởng mùa – cần máy chủ |
 | Chế độ | 2 người cùng máy, hoặc đấu với CPU | Online, xếp hạng |
 
 ## 2. Điều khiển
@@ -33,7 +34,7 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 | Phá thủ | S + F | ↓ + Tấn công |
 | Né (lăn lùi) | S + H | ↓ + Phòng thủ |
 
-Phím chung: `B` bật/tắt CPU cho P2, `N` đổi đấu trường, `P` mở hồ sơ (ở màn chọn), `` ` `` hiện hitbox và frame, `Esc` về màn chọn.
+Phím chung: `B` bật/tắt CPU cho P2, `N` đổi đấu trường, `P` mở hồ sơ, `M` bật/tắt xếp hạng, `O` đấu trực tuyến (ở màn chọn), `` ` `` hiện hitbox và frame, `Esc` về màn chọn.
 
 ## 3. Quy tắc chung (`R`)
 
@@ -248,7 +249,42 @@ Trang phục chỉ đổi màu nhân vật của P1. Đã mua thì dùng đượ
 | Hoàng kim, Bóng đêm | 150 xu |
 | Băng giá, Hồng ngọc | 200 xu |
 
-## 10. Trận đấu mẫu (kịch bản thử nghiệm)
+## 10. Xếp hạng và trực tuyến
+
+### Xếp hạng (phím `M`)
+
+- Đấu với CPU, luôn ở **Training Grounds**, vì tài liệu yêu cầu xếp hạng dùng sân cân bằng.
+- Điểm Elo bắt đầu từ 1000. Mỗi trận cộng hoặc trừ theo công thức `32 × (kết quả − kỳ vọng)`. CPU xếp hạng mang cùng số điểm với người chơi, nên mỗi trận là ±16.
+- Độ khó CPU tăng theo điểm, từ 0% ở 900 điểm lên 100% ở 1600 điểm. CPU khó hơn ra quyết định nhanh hơn (cứ 2–10 frame một lần, thay vì 10–18) và parry nhiều hơn (55% thay vì 15% khi thấy đòn).
+- Trận xếp hạng vẫn có thưởng XP, xu và nhiệm vụ như trận thường.
+
+| Bậc | Điểm |
+|---|---|
+| Đồng | < 1100 |
+| Bạc | 1100 |
+| Vàng | 1250 |
+| Bạch kim | 1400 |
+| Kim cương | 1550 |
+
+### Đấu trực tuyến 1v1 (phím `O`)
+
+- **Kết nối:** WebRTC nối thẳng hai máy, không cần máy chủ game. Hai người trao đổi "mã kết nối" bằng tay qua tin nhắn: chủ phòng tạo mã, khách dán mã rồi gửi lại mã trả lời, chủ phòng dán mã trả lời.
+- **Mô phỏng lockstep:** mỗi máy tự chạy cùng một trận. Qua mạng chỉ gửi phím bấm (1 byte mỗi frame). Phím có độ trễ 3 frame (50 ms) để chịu được độ trễ mạng; nếu chưa nhận được phím của đối thủ thì game chờ.
+- **Điều khiển:** mỗi người dùng bộ phím của P1 trên máy mình. Chủ phòng là P1 và chọn đấu trường; khách là P2.
+- **Chống gian lận:**
+  - Cứ 60 frame (1 giây), hai máy so mã băm trạng thái trận (vị trí, máu, năng lượng, trạng thái, đồng hồ, tỉ số). Nếu khác nhau, trận bị hủy và không ai được tính thắng.
+  - Mọi tin nhắn mạng và mã kết nối đều được kiểm tra đúng dạng, đúng phạm vi trước khi dùng.
+- **Giới hạn hiện tại:**
+  - Chỉ có máy chủ STUN công cộng, chưa có TURN: hai mạng NAT chặt có thể không nối được.
+  - Chưa có ghép trận tự động hay bảng xếp hạng chung, vì cả hai đều cần máy chủ.
+  - Mỗi máy đọc phím theo nhịp màn hình riêng, nên khi một bên bị giật thì cả trận chậm theo.
+
+### Hiệu suất
+
+- Vòng lặp mô phỏng cố định 60 bước mỗi giây, tách khỏi tốc độ vẽ.
+- Giới hạn 300 hạt hiệu ứng cùng lúc.
+
+## 11. Trận đấu mẫu (kịch bản thử nghiệm)
 
 Warrior/Kiếm (P1) đấu Guardian/Rìu (P2):
 
@@ -260,7 +296,7 @@ Warrior/Kiếm (P1) đấu Guardian/Rìu (P2):
 
 Mục tiêu đo khi chơi thử: một chuỗi trừng phạt tối đa không vượt ~30% máu; một hiệp kéo dài 30–60 s; người mới hiểu vòng khắc chế trong vòng 5 phút.
 
-## 11. Câu hỏi cần trả lời sau khi chơi thử
+## 12. Câu hỏi cần trả lời sau khi chơi thử
 
 - Cửa sổ parry 8 frame quá dễ hay quá khó? Có nên giảm còn 6?
 - Rìu có quá chậm so với kiếm không (đánh 1: 9 so với 5 frame)?
@@ -273,3 +309,5 @@ Mục tiêu đo khi chơi thử: một chuỗi trừng phạt tối đa không v
 - Lava Forge 25 HP/giây có đủ để người chơi sợ bị dồn vào góc không?
 - Mở hết nội dung (cấp 9) mất khoảng 15–20 trận. Như vậy là quá nhanh hay quá chậm?
 - Nhiệm vụ có khiến người chơi chơi lệch đi (chỉ chờ parry để làm nhiệm vụ) không?
+- Độ trễ phím 3 frame khi chơi trực tuyến có làm cửa sổ parry 8 frame quá khó không? Có cần rollback netcode không?
+- CPU ở mức khó nhất (1600 điểm) có đủ thử thách cho người chơi giỏi không?
