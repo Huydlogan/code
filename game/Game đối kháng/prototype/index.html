@@ -15,6 +15,7 @@
 <div id="help">
   <b>P1:</b> <kbd>A</kbd><kbd>D</kbd> đi, <kbd>W</kbd> nhảy, <kbd>F</kbd> đánh, <kbd>G</kbd> kỹ năng, <kbd>H</kbd> phòng thủ, <kbd>T</kbd> chiêu cuối, <kbd>S</kbd>+<kbd>F</kbd> phá thủ, <kbd>S</kbd>+<kbd>H</kbd> né.
   &nbsp; <b>P2:</b> mũi tên, <kbd>Num1</kbd>/<kbd>.</kbd> đánh, <kbd>Num2</kbd>/<kbd>/</kbd> kỹ năng, <kbd>Num3</kbd>/<kbd>Shift phải</kbd> phòng thủ, <kbd>Num5</kbd>/<kbd>'</kbd> chiêu cuối.<br>
+  Kỹ năng: Kỹ năng = kỹ năng 1, lùi + Kỹ năng = kỹ năng 2 (phòng thủ), ↓ + Kỹ năng = kỹ năng 3 (chiến thuật). Bị combo từ 2 hit: bấm Phòng thủ để <b>Bứt phá</b> (50 năng lượng).<br>
   Phòng thủ: giữ để đỡ; bấm đúng lúc đối thủ ra đòn (8 frame đầu) để <b>phản đòn</b>. Phá thủ thắng đỡ/phản đòn; đòn nhanh ngắt được phá thủ.
   &nbsp; <kbd>B</kbd> bật/tắt CPU (màn chọn), <kbd>`</kbd> hiện hitbox, <kbd>Esc</kbd> về màn chọn. Thông số: xem GAMEPLAY_CORE.md.
 </div>
@@ -31,12 +32,14 @@ const R = {
   comboCap: 8, scaleStep: 0.12, scaleMin: 0.3, hsDecay: 2, hsMin: 6,
   counterDmg: 1.3, counterHs: 8, ultChip: 0.25, ultCost: 100,
   enHit: 8, enTaken: 5, enBlock: 3, enParry: 20,
+  burstCost: 50, burstLen: 20, burstStun: 24, burstRange: 220, armorTaken: 0.7,
 };
 const CHARS = [
   { name: 'Warrior', color: '#e5533d', walk: 4.2, jump: 13, taken: 1, enGain: 1.15, desc: '+15% năng lượng khi trúng đòn' },
   { name: 'Guardian', color: '#3d8be5', walk: 3.4, jump: 11.5, taken: 0.88, enGain: 1, desc: '-12% sát thương nhận' },
 ];
 // su/ac/rc = khởi động/đánh trúng/hồi (frame); hs/bs = choáng khi trúng/khi bị đỡ; kb = đẩy lùi
+// skills[0] tấn công (S), [1] phòng thủ (lùi+S), [2] chiến thuật (↓+S). type: (không) = đòn đánh, stance, proj, buff
 const WEAPONS = [
   { name: 'Kiếm', len: 46, head: 0,
     light: [
@@ -45,7 +48,11 @@ const WEAPONS = [
       { su: 7, ac: 4, rc: 20, dmg: 80, rng: 80, hs: 26, bs: 14, kb: 5, launch: 11 }],
     air: { su: 4, ac: 6, rc: 8, dmg: 50, rng: 65, hs: 18, bs: 10, kb: 2 },
     gb: { su: 16, ac: 4, rc: 22, dmg: 60, rng: 60, stagger: 45 },
-    skill: { name: 'Sword Dash', su: 8, ac: 10, rc: 18, dmg: 90, rng: 60, hs: 24, bs: 12, kb: 8, dash: 13, cd: 300 },
+    skills: [
+      { name: 'Sword Dash', su: 8, ac: 10, rc: 18, dmg: 90, rng: 60, hs: 24, bs: 12, kb: 8, dash: 13, cd: 300 },
+      { name: 'Counter Stance', type: 'stance', su: 3, ac: 30, rc: 20, cd: 420,
+        counter: { dmg: 100, hs: 30, kb: 6, launch: 10 } },
+      { name: 'Blade Wave', type: 'proj', su: 12, ac: 1, rc: 18, dmg: 60, spd: 8, life: 70, hs: 18, bs: 10, kb: 4, cd: 360 }],
     ult: { name: 'Blade Storm', su: 6, ac: 8, rc: 30, dmg: 260, rng: 120, hs: 50, bs: 24, kb: 12, launch: 14 } },
   { name: 'Rìu', len: 50, head: 14,
     light: [
@@ -53,7 +60,10 @@ const WEAPONS = [
       { su: 11, ac: 5, rc: 24, dmg: 110, rng: 90, hs: 28, bs: 18, kb: 6, launch: 12 }],
     air: { su: 7, ac: 6, rc: 12, dmg: 80, rng: 75, hs: 20, bs: 14, kb: 3 },
     gb: { su: 13, ac: 5, rc: 20, dmg: 90, rng: 75, stagger: 60 },
-    skill: { name: 'Earth Splitter', su: 16, ac: 6, rc: 22, dmg: 130, rng: 160, hs: 30, bs: 16, kb: 10, dash: 0, cd: 360 },
+    skills: [
+      { name: 'Earth Splitter', su: 16, ac: 6, rc: 22, dmg: 130, rng: 160, hs: 30, bs: 16, kb: 10, cd: 360 },
+      { name: 'Iron Skin', type: 'buff', su: 10, ac: 0, rc: 12, dur: 180, cd: 720 },
+      { name: 'Chain Hook', type: 'proj', su: 14, ac: 1, rc: 24, dmg: 40, spd: 11, life: 30, hs: 26, bs: 12, kb: 0, pull: true, cd: 480 }],
     ult: { name: 'Berserk Smash', su: 8, ac: 8, rc: 34, dmg: 320, rng: 130, hs: 50, bs: 28, kb: 14, launch: 13 } },
 ];
 const KEYS = [
@@ -66,7 +76,7 @@ const KEYS = [
 const held = new Set();
 const fx = { freeze: 0, texts: [] };
 let scene = 'select', sceneT = 0, frame = 0, cpu = true, showBoxes = false;
-let F = [], timer = 0, wins = [0, 0], round = 1, roundMsg = '';
+let F = [], P = [], timer = 0, wins = [0, 0], round = 1, roundMsg = '';
 const sel = [{ c: 0, w: 0, ready: false }, { c: 1, w: 1, ready: false }];
 const aiS = { t: 0, move: null, guard: 0 };
 
@@ -77,7 +87,7 @@ const STUNNED = ['hit', 'block', 'stag', 'stun'];
 
 function mkFighter(i, ch, wp) {
   return { i, ch, wp, x: i ? W - 260 : 260, y: GROUND, vx: 0, vy: 0, face: i ? -1 : 1, hp: R.hp, en: 0,
-    st: 'idle', t: 0, len: 0, mv: null, kind: '', chain: 0, hitDone: false, combo: 0, cd: 0,
+    st: 'idle', t: 0, len: 0, mv: null, kind: '', chain: 0, hitDone: false, combo: 0, cds: [0, 0, 0], armor: 0,
     lastParry: -999, parryOk: false, inp: {}, prev: {} };
 }
 function setSt(f, st, len) { f.st = st; f.t = 0; f.len = len; }
@@ -89,11 +99,29 @@ function tryUlt(f) {
   f.en -= R.ultCost; startMove(f, 'ult', f.wp.ult); fx.freeze = 24; text(f, f.wp.ult.name, '#ffd54a');
   return true;
 }
+// S = kỹ năng 1, lùi+S = kỹ năng 2, ↓+S = kỹ năng 3; trả về true nếu kỹ năng được dùng
+function trySkill(f) {
+  if (!f.inp.skl || f.prev.skl || !grounded(f)) return false;
+  const n = f.inp.down ? 2 : (f.face > 0 ? f.inp.left : f.inp.right) ? 1 : 0;
+  if (f.cds[n] > 0) return false;
+  f.cds[n] = f.wp.skills[n].cd; startMove(f, 'skill', f.wp.skills[n]);
+  return true;
+}
+const inStance = f => f.st === 'atk' && f.kind === 'skill' && f.mv.type === 'stance' && f.t > f.mv.su && f.t <= f.mv.su + f.mv.ac;
 
 // ===== Cập nhật một võ sĩ mỗi frame =====
 function step(f, o) {
   const I = f.inp, pr = a => I[a] && !f.prev[a];
-  f.t++; if (f.cd > 0) f.cd--;
+  f.t++; f.cds = f.cds.map(c => Math.max(0, c - 1)); if (f.armor > 0) f.armor--;
+
+  // Combo Breaker: bấm Phòng thủ khi đang bị combo (từ hit thứ 2), tốn năng lượng
+  if (f.st === 'hit' && pr('def') && f.combo >= 2 && f.en >= R.burstCost) {
+    f.en -= R.burstCost; f.combo = 0; setSt(f, 'burst', R.burstLen); f.vx = 0;
+    if (Math.abs(o.x - f.x) < R.burstRange && o.st !== 'ko') {
+      setSt(o, 'hit', R.burstStun); o.vx = (o.x > f.x ? 1 : -1) * 12; o.combo = 0;
+    }
+    fx.freeze = 12; text(f, 'BỨT PHÁ!', '#ffd54a');
+  }
 
   if (actionable(f)) {
     if (grounded(f)) f.face = o.x > f.x ? 1 : -1;
@@ -103,7 +131,7 @@ function step(f, o) {
       else if (I.down) startMove(f, 'gb', f.wp.gb);
       else { f.chain = 0; startMove(f, 'light', f.wp.light[0]); }
     }
-    else if (pr('skl') && f.cd === 0 && grounded(f)) { f.cd = f.wp.skill.cd; startMove(f, 'skill', f.wp.skill); }
+    else if (trySkill(f)) {}
     else if (pr('def') && grounded(f)) {
       if (I.down) { setSt(f, 'dodge', R.dodge.len); f.vx = -f.face * R.dodge.spd; }
       else {
@@ -124,10 +152,11 @@ function step(f, o) {
       const m = f.mv;
       if (f.kind === 'skill' && m.dash && f.t > m.su && f.t <= m.su + m.ac) f.vx = f.face * m.dash;
       else if (grounded(f)) f.vx *= 0.7;
+      if (m.type === 'proj' && f.t === m.su + 1)
+        P.push({ owner: f, x: f.x + f.face * 30, y: f.y - 60, face: f.face, mv: m, kind: 'proj', hitDone: false, life: m.life });
+      if (m.type === 'buff' && f.t === m.su) { f.armor = m.dur; text(f, m.name, '#b0bec5'); }
       if (f.hitDone && f.kind !== 'ult' && tryUlt(f)) break;                                 // combo cấp 4
-      if (f.kind === 'light' && f.hitDone && pr('skl') && f.cd === 0) {                       // combo cấp 3
-        f.cd = f.wp.skill.cd; startMove(f, 'skill', f.wp.skill); break;
-      }
+      if (f.kind === 'light' && f.hitDone && trySkill(f)) break;                              // combo cấp 3
       if (f.kind === 'light' && f.hitDone && pr('atk') && f.chain < f.wp.light.length - 1) {  // combo cấp 1
         f.chain++; startMove(f, 'light', f.wp.light[f.chain]); break;
       }
@@ -137,6 +166,7 @@ function step(f, o) {
     case 'guard': f.vx = 0; if (!I.def) setSt(f, 'grdRel', R.guardRelease); break;
     case 'grdRel': if (f.t >= f.len) f.st = 'idle'; break;
     case 'dodge': f.vx *= 0.94; if (f.t >= f.len) { f.st = 'idle'; f.vx = 0; } break;
+    case 'burst': if (f.t >= f.len) f.st = grounded(f) ? 'idle' : 'air'; break;
     case 'hit': case 'block': case 'stag': case 'stun':
       if (f.t >= f.len && grounded(f)) { f.st = 'idle'; f.combo = 0; }
       break;
@@ -159,60 +189,81 @@ function step(f, o) {
 function activeBox(f) {
   if (f.st !== 'atk' || f.hitDone) return null;
   const m = f.mv;
-  if (f.t <= m.su || f.t > m.su + m.ac) return null;
+  if (m.type || f.t <= m.su || f.t > m.su + m.ac) return null;  // stance/proj/buff không có hitbox thân
   const x0 = f.x + f.face * 15, x1 = f.x + f.face * (15 + m.rng), air = f.kind === 'air';
   return { l: Math.min(x0, x1), r: Math.max(x0, x1), t: f.y - (air ? 70 : 90), b: f.y - (air ? 0 : 20) };
 }
 const hurtBox = f => ({ l: f.x - 22, r: f.x + 22, t: f.y - 95, b: f.y });
 const overlap = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 const invuln = f => (f.st === 'dodge' && f.t >= R.dodge.inv[0] && f.t <= R.dodge.inv[1])
-  || f.st === 'ko' || (f.st === 'hit' && f.combo >= R.comboCap);
+  || f.st === 'ko' || f.st === 'burst' || (f.st === 'hit' && f.combo >= R.comboCap);
 
 function hurt(v, d) {
   v.hp = Math.max(0, v.hp - Math.round(d * v.ch.taken));
   if (v.hp === 0) { setSt(v, 'ko', 0); v.vy = -8; v.y -= 1; }
 }
 
-function resolve(a, v) {
-  const m = a.mv, k = a.kind;
-  a.hitDone = true;
-  const facing = v.face === (a.x > v.x ? 1 : -1);
+// a = chủ đòn (nhận năng lượng, bị choáng khi bị parry), src = vật gây va chạm (chính a, hoặc đạn của a)
+function resolve(a, v, src = a) {
+  const m = src.mv, k = src.kind;
+  src.hitDone = true;
+  const facing = v.face === (src.x > v.x ? 1 : -1);
   if (k === 'gb') {
-    if (v.st === 'guard' || v.st === 'grdRel') {
+    if (v.st === 'guard' || v.st === 'grdRel' || (v.st === 'atk' && v.mv.type === 'stance')) {
       setSt(v, 'stag', m.stagger); v.vx = a.face * 3; hurt(v, m.dmg);
       fx.freeze = 10; text(v, 'PHÁ THỦ!', '#ff9f43'); gain(a, R.enHit);
       return 'guardbreak';
     }
     return hit(a, v, { ...m, dmg: m.dmg * 0.6, hs: 20, kb: 4 }, false);
   }
+  if (inStance(v) && facing && k !== 'ult' && k !== 'proj') {
+    v.hitDone = true; text(v, 'PHẢN KÍCH!', '#7ee8fa');
+    hit(v, a, v.mv.counter, false);
+    v.st = 'idle';  // phản kích xong được hành động ngay để nối combo
+    return 'stance';
+  }
   if (v.st === 'guard' && facing && v.parryOk && v.t <= R.parryWin && k !== 'ult') {
-    setSt(a, 'stun', R.parryStun); a.vx = -a.face * 2;
+    if (k !== 'proj') { setSt(a, 'stun', R.parryStun); a.vx = -a.face * 2; }
     v.st = 'idle'; gain(v, R.enParry);
     fx.freeze = 14; text(v, 'PHẢN ĐÒN!', '#7ee8fa');
     return 'parry';
   }
   if (v.st === 'guard' && facing) {
-    setSt(v, 'block', m.bs); v.vx = a.face * (m.kb * 0.8 + 2);
+    setSt(v, 'block', m.bs); v.vx = src.face * (m.kb * 0.8 + 2);
     if (k === 'ult') hurt(v, m.dmg * R.ultChip);
     gain(a, R.enBlock); gain(v, R.enBlock); fx.freeze = 3;
     return 'block';
   }
   const counter = v.st === 'atk' && v.t <= v.mv.su;
-  return hit(a, v, m, counter);
+  return hit(a, v, m, counter, src);
 }
 
-function hit(a, v, m, counter) {
+function hit(a, v, m, counter, src = a) {
+  if (v.armor > 0 && src.kind !== 'ult') {  // Iron Skin: không bị choáng, giảm sát thương
+    hurt(v, m.dmg * R.armorTaken); gain(a, R.enHit * a.ch.enGain); fx.freeze = 4; text(v, 'GIÁP', '#b0bec5');
+    return 'armor';
+  }
   const n = ++v.combo;
   const scale = Math.max(R.scaleMin, 1 - R.scaleStep * (n - 1));
   const hs = Math.max(R.hsMin, m.hs - R.hsDecay * (n - 1)) + (counter ? R.counterHs : 0);
   setSt(v, 'hit', hs);
-  v.vx = a.face * (n >= R.comboCap ? 12 : m.kb);
+  v.vx = src.face * (n >= R.comboCap ? 12 : m.kb);
+  if (m.pull) { v.x = clampX(a.x + a.face * 60); v.vx = 0; }  // Chain Hook kéo về trước mặt
   if (m.launch || n >= R.comboCap || !grounded(v)) { v.vy = -(m.launch || (n >= R.comboCap ? 9 : 5)); v.y -= 1; }
   hurt(v, m.dmg * scale * (counter ? R.counterDmg : 1));
   gain(a, R.enHit * a.ch.enGain); gain(v, R.enTaken);
   fx.freeze = counter ? 10 : 5;
   if (counter) text(v, 'COUNTER!', '#ff5e7e');
   return counter ? 'counter' : 'hit';
+}
+
+function stepProjectiles() {
+  for (const p of P) {
+    p.x += p.face * p.mv.spd; p.life--;
+    const v = F[1 - p.owner.i], box = { l: p.x - 14, r: p.x + 14, t: p.y - 14, b: p.y + 14 };
+    if (overlap(box, hurtBox(v)) && !invuln(v)) resolve(p.owner, v, p);
+  }
+  P = P.filter(p => !p.hitDone && p.life > 0 && p.x > 0 && p.x < W);
 }
 
 function pushApart() {
@@ -235,19 +286,24 @@ function ai(f, o) {
   if (aiS.move) out[aiS.move] = true;
   if (--aiS.t > 0) return out;
   aiS.t = 6 + (Math.random() * 9 | 0); aiS.move = null;
+  const r = Math.random();
+  if (f.st === 'hit' && f.combo >= 3 && f.en >= R.burstCost && r < 0.3) { out.def = true; return out; }
   if (!['idle', 'walk', 'atk'].includes(f.st)) return out;
-  const d = Math.abs(o.x - f.x), dir = o.x > f.x ? 'right' : 'left', back = dir === 'right' ? 'left' : 'right', r = Math.random();
-  if (o.st === 'atk' && o.t <= o.mv.su && d < o.mv.rng + 45) {          // đọc frame khởi động của đối thủ
+  const d = Math.abs(o.x - f.x), dir = o.x > f.x ? 'right' : 'left', back = dir === 'right' ? 'left' : 'right';
+  const useSkill = n => { if (f.cds[n] > 0) return false; out.skl = true; if (n === 1) out[back] = true; if (n === 2) out.down = true; return true; };
+  if (o.st === 'atk' && o.mv.rng && o.t <= o.mv.su && d < o.mv.rng + 45) {  // đọc frame khởi động của đối thủ
     if (o.kind === 'gb') { if (r < 0.5) out.atk = true; else { out.down = true; out.def = true; } }
-    else if (r < 0.4) { out.def = true; aiS.guard = 12; }
-    else if (r < 0.6) { out.down = true; out.def = true; }
+    else if (r < 0.35) { out.def = true; aiS.guard = 12; }
+    else if (r < 0.5 && useSkill(1)) {}
+    else if (r < 0.65) { out.down = true; out.def = true; }
     return out;
   }
   if (o.st === 'guard' && d < f.wp.gb.rng + 30 && r < 0.6) { out.down = true; out.atk = true; return out; }
   if (f.en >= R.ultCost && d < f.wp.ult.rng && r < 0.5) { out.ult = true; return out; }
   if (d > f.wp.light[0].rng + 25) {
-    const sr = f.wp.skill.dash ? 200 : f.wp.skill.rng + 10;
-    if (f.cd === 0 && d < sr && r < 0.25) { out.skl = true; return out; }
+    const s1 = f.wp.skills[0];
+    if (d < (s1.dash ? 200 : s1.rng + 10) && r < 0.25 && useSkill(0)) return out;
+    if (d > 180 && r < 0.1 && useSkill(2)) return out;
     aiS.move = dir; out[dir] = true; if (r > 0.95) out.up = true;
     return out;
   }
@@ -292,7 +348,7 @@ function onKey(c) {
 function startRound() {
   if (cpu) { sel[1].c = Math.random() * CHARS.length | 0; sel[1].w = Math.random() * WEAPONS.length | 0; }
   F = sel.map((s, i) => mkFighter(i, CHARS[s.c], WEAPONS[s.w]));
-  timer = R.roundTime * 60; fx.texts = []; fx.freeze = 0; Object.assign(aiS, { t: 0, move: null, guard: 0 });
+  timer = R.roundTime * 60; fx.texts = []; P = []; fx.freeze = 0; Object.assign(aiS, { t: 0, move: null, guard: 0 });
   scene = 'intro'; sceneT = 0;
 }
 
@@ -313,6 +369,7 @@ function tick() {
     const b = activeBox(a);
     if (b && overlap(b, hurtBox(v)) && !invuln(v)) resolve(a, v);
   }
+  stepProjectiles();
 
   if (scene === 'fight') {
     timer--;
@@ -364,6 +421,15 @@ function drawFighter(f) {
     g.strokeStyle = parry ? '#ffffff' : '#7ee8fa'; g.lineWidth = parry ? 6 : 3;
     g.beginPath(); g.arc(f.face * 6, -55, 48, f.face > 0 ? -1.1 : Math.PI - 1.1, f.face > 0 ? 1.1 : Math.PI + 1.1); g.stroke();
   }
+  if (inStance(f)) {
+    g.strokeStyle = '#7ee8fa'; g.setLineDash([6, 4]); g.lineWidth = 3;
+    g.beginPath(); g.arc(0, -55, 52, 0, 7); g.stroke(); g.setLineDash([]);
+  }
+  if (f.armor > 0) { g.strokeStyle = '#b0bec5'; g.lineWidth = 3; g.strokeRect(-20, -115, 40, 115); }
+  if (f.st === 'burst') {
+    g.strokeStyle = '#ffd54a'; g.lineWidth = 4;
+    g.beginPath(); g.arc(0, -55, 30 + f.t * 6, 0, 7); g.stroke();
+  }
   if (f.st === 'stun' || f.st === 'stag') {
     g.fillStyle = '#ffd54a'; g.font = 'bold 18px sans-serif'; g.textAlign = 'center';
     g.fillText('✦ ✦', Math.sin(frame / 4) * 6, -122);
@@ -394,7 +460,8 @@ function hud() {
     g.fillStyle = '#ddd'; g.font = '13px sans-serif'; g.textAlign = right ? 'right' : 'left';
     const tx = right ? W - 20 : 20;
     g.fillText(`P${i + 1}${i === 1 && cpu ? ' (CPU)' : ''} · ${f.ch.name} · ${f.wp.name}  ${Math.ceil(f.hp)}`, tx, 76);
-    g.fillText(`${f.wp.skill.name}: ${f.cd ? (f.cd / 60).toFixed(1) + 's' : 'sẵn sàng'}${f.en >= R.ultCost ? '  ·  ULT SẴN SÀNG' : ''}`, tx, 94);
+    g.fillText(f.wp.skills.map((s, n) => `${s.name} ${f.cds[n] ? (f.cds[n] / 60).toFixed(1) + 's' : '✓'}`).join(' · '), tx, 94);
+    if (f.en >= R.burstCost) g.fillText(f.en >= R.ultCost ? 'ULT SẴN SÀNG · BỨT PHÁ' : 'BỨT PHÁ sẵn sàng', tx, 112);
     for (let k = 0; k < R.winsNeeded; k++) {
       g.fillStyle = k < wins[i] ? '#ffd54a' : '#444';
       g.beginPath(); g.arc(right ? W - 430 - k * 18 : 430 + k * 18, 31, 6, 0, 7); g.fill();
@@ -426,7 +493,7 @@ function drawSelect() {
       [`Nhân vật: ${ch.name}  (${i ? '← →' : 'A / D'})`, `  ${ch.desc}`,
        `Vũ khí: ${wp.name}  (${i ? '↑ ↓' : 'W / S'})`,
        `  Đòn nhẹ: ${L.su}f khởi động, ${L.dmg} dmg, tầm ${L.rng}`,
-       `  Kỹ năng: ${wp.skill.name}`, `  Chiêu cuối: ${wp.ult.name}`,
+       `  Kỹ năng: ${wp.skills.map(s => s.name).join(', ')}`, `  Chiêu cuối: ${wp.ult.name}`,
       ].forEach((t, k) => g.fillText(t, x + 20, 190 + k * 26));
     }
     g.font = 'bold 18px sans-serif';
@@ -442,6 +509,11 @@ function draw() {
   g.fillStyle = '#39415a'; g.fillRect(0, GROUND, W, 3);
   if (scene === 'select') return drawSelect();
   F.forEach(drawFighter);
+  for (const p of P) {
+    g.fillStyle = p.mv.pull ? '#90a4ae' : '#b388ff';
+    g.beginPath(); g.arc(p.x, p.y, 12, 0, 7); g.fill();
+    if (p.mv.pull) { g.strokeStyle = '#90a4ae'; g.lineWidth = 2; g.beginPath(); g.moveTo(p.owner.x, p.y); g.lineTo(p.x, p.y); g.stroke(); }
+  }
   hud();
   for (const t of fx.texts) {
     g.globalAlpha = Math.min(1, t.t / 20); g.fillStyle = t.col; g.font = 'bold 22px sans-serif'; g.textAlign = 'center';
@@ -489,8 +561,34 @@ if (location.search.includes('test')) {
   for (let n = 0; n < 5; n++) { a.hitDone = false; resolve(a, b); }
   const scaled = R.hp - b.hp; // 45·(1+.88+.76+.64+.52)=171
   console.assert(scaled === 171, `Damage scaling: muốn 171, ra ${scaled}`); if (scaled === 171) ok++;
-  fx.freeze = 0; fx.texts = [];
-  console.log(`Self-check: ${ok}/${cases.length + 1} đạt`);
+
+  // Giai đoạn 2
+  let total = cases.length + 1;
+  const check = (cond, name) => { total++; console.assert(cond, name); if (cond) ok++; };
+  const stance = f => { startMove(f, 'skill', f.wp.skills[1]); f.t = 5; };
+  const proj = (o, wp, x) => ({ owner: o, x, face: o.face, mv: wp.skills[2], kind: 'proj', hitDone: false });
+  { const [a, b] = mk(); atk(a, 'light'); stance(b);
+    check(resolve(a, b) === 'stance' && a.hp < R.hp && b.st === 'idle', 'Counter Stance phản kích đòn thường'); }
+  { const [a, b] = mk(); atk(a, 'gb'); stance(b);
+    check(resolve(a, b) === 'guardbreak', 'Phá thủ thắng Counter Stance'); }
+  { const [a, b] = mk(); stance(b);
+    check(resolve(a, b, proj(a, a.wp, 290)) === 'hit', 'Đạn xuyên Counter Stance'); }
+  { const [a, b] = mk(); guard(b, 2);
+    check(resolve(a, b, proj(a, a.wp, 290)) === 'parry' && a.st !== 'stun', 'Parry đạn không làm choáng người bắn'); }
+  { const [a, b] = mk(); b.wp = WEAPONS[1]; b.armor = 100; atk(a, 'light');
+    check(resolve(a, b) === 'armor' && b.st === 'idle' && b.hp === R.hp - Math.round(45 * R.armorTaken), 'Iron Skin: không choáng, nhận 70% sát thương'); }
+  { const [a, b] = mk(); a.wp = WEAPONS[1]; b.x = 500;
+    resolve(a, b, proj(a, a.wp, 500));
+    check(b.x === a.x + 60 && b.st === 'hit', 'Chain Hook kéo đối thủ về trước mặt'); }
+  { const [a, b] = mk(); Object.assign(b, { st: 'hit', len: 20, combo: 3, en: 60, inp: { def: true }, prev: {} });
+    step(b, a);
+    check(b.st === 'burst' && b.en === 10 && a.st === 'hit' && invuln(b), 'Combo Breaker thoát combo, đẩy đối thủ'); }
+  { const [a, b] = mk(); Object.assign(b, { st: 'hit', len: 20, combo: 3, en: 40, inp: { def: true }, prev: {} });
+    step(b, a);
+    check(b.st === 'hit' && b.en === 40, 'Combo Breaker cần đủ 50 năng lượng'); }
+
+  fx.freeze = 0; fx.texts = []; P = [];
+  console.log(`Self-check: ${ok}/${total} đạt`);
 }
 
 requestAnimationFrame(loop);
