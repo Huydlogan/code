@@ -8,16 +8,30 @@
   canvas{display:block;margin:12px auto 0;background:#1b1f2a;max-width:100vw;border-radius:6px}
   #help{max-width:960px;margin:8px auto;font-size:13px;line-height:1.6;opacity:.85}
   kbd{background:#2b3245;border-radius:3px;padding:0 4px}
+  #net{max-width:960px;margin:8px auto;padding:10px;background:#1b1f2a;border-radius:6px;font-size:14px}
+  #net textarea{width:100%;box-sizing:border-box;background:#0e1016;color:#e8e8e8;border:1px solid #39415a;font:12px monospace}
+  #net button{margin:4px 4px 8px 0;padding:6px 10px;background:#2b3245;color:#fff;border:1px solid #4a5370;border-radius:4px;cursor:pointer}
+  #netStatus{color:#7ee8fa;margin-top:6px}
 </style>
 </head>
 <body>
 <canvas id="c" width="960" height="540"></canvas>
+<div id="net" hidden>
+  <b>Đấu trực tuyến 1 vs 1</b> – kết nối thẳng giữa hai máy, trao đổi mã qua tin nhắn (Zalo, Messenger…).<br>
+  <button id="netHost">1. Tạo phòng</button>
+  <button id="netJoin">2. Vào phòng bằng mã đã dán</button>
+  <button id="netAccept">3. Chủ phòng: nhận mã trả lời đã dán</button>
+  <button id="netQuit">Thoát</button>
+  <label>Mã của bạn – gửi cho đối thủ:<textarea id="netMine" rows="3" readonly></textarea></label>
+  <label>Dán mã của đối thủ vào đây:<textarea id="netPeer" rows="3"></textarea></label>
+  <div id="netStatus" role="status" aria-live="polite"></div>
+</div>
 <div id="help">
   <b>P1:</b> <kbd>A</kbd><kbd>D</kbd> đi, <kbd>W</kbd> nhảy, <kbd>F</kbd> đánh, <kbd>G</kbd> kỹ năng, <kbd>H</kbd> phòng thủ, <kbd>T</kbd> chiêu cuối, <kbd>S</kbd>+<kbd>F</kbd> phá thủ, <kbd>S</kbd>+<kbd>H</kbd> né.
   &nbsp; <b>P2:</b> mũi tên, <kbd>Num1</kbd>/<kbd>.</kbd> đánh, <kbd>Num2</kbd>/<kbd>/</kbd> kỹ năng, <kbd>Num3</kbd>/<kbd>Shift phải</kbd> phòng thủ, <kbd>Num5</kbd>/<kbd>'</kbd> chiêu cuối.<br>
   Kỹ năng: Kỹ năng = kỹ năng 1, lùi + Kỹ năng = kỹ năng 2 (phòng thủ), ↓ + Kỹ năng = kỹ năng 3 (chiến thuật). Bị combo từ 2 hit: bấm Phòng thủ để <b>Bứt phá</b> (50 năng lượng).<br>
   Phòng thủ: giữ để đỡ; bấm đúng lúc đối thủ ra đòn (8 frame đầu) để <b>phản đòn</b>. Phá thủ thắng đỡ/phản đòn; đòn nhanh ngắt được phá thủ.
-  &nbsp; <kbd>B</kbd> bật/tắt CPU, <kbd>N</kbd> đổi đấu trường, <kbd>P</kbd> hồ sơ (màn chọn), <kbd>`</kbd> hiện hitbox, <kbd>Esc</kbd> về màn chọn. Thông số: xem GAMEPLAY_CORE.md.
+  &nbsp; <kbd>B</kbd> bật/tắt CPU, <kbd>N</kbd> đổi đấu trường, <kbd>P</kbd> hồ sơ, <kbd>M</kbd> xếp hạng, <kbd>O</kbd> trực tuyến (màn chọn), <kbd>`</kbd> hiện hitbox, <kbd>Esc</kbd> về màn chọn. Thông số: xem GAMEPLAY_CORE.md.
 </div>
 <script>
 'use strict';
@@ -147,19 +161,26 @@ const QUESTS = [
 ];
 const REWARD = { winXp: 100, lossXp: 40, roundXp: 10, winCoin: 50, lossCoin: 20, questXp: 50, questCoin: 60 };
 const xpNeed = lv => 100 * lv;
-const newProfile = () => ({ level: 1, xp: 0, coins: 0, skins: [0], skin: 0, quests: [0, 1, 2].map(q => ({ q, p: 0 })), nextQuest: 3, matches: 0, wins: 0 });
+const newProfile = () => ({ level: 1, xp: 0, coins: 0, skins: [0], skin: 0, quests: [0, 1, 2].map(q => ({ q, p: 0 })), nextQuest: 3, matches: 0, wins: 0, rating: 1000 });
+// Xếp hạng (Giai đoạn 5): Elo, đấu CPU có độ khó theo điểm
+const RANKS = [[0, 'Đồng'], [1100, 'Bạc'], [1250, 'Vàng'], [1400, 'Bạch kim'], [1550, 'Kim cương']];
+const rankName = r => RANKS.filter(([min]) => r >= min).pop()[1];
+const eloDelta = (r, opp, won) => Math.round(32 * ((won ? 1 : 0) - 1 / (1 + 10 ** ((opp - r) / 400))));
+const aiLevelFor = r => Math.max(0, Math.min(1, (r - 900) / 700));  // 900 điểm = dễ nhất, 1600 = khó nhất
 function parseProfile(str) {  // dữ liệu lưu có thể hỏng hoặc bị sửa tay: kiểm tra rồi mới dùng
   try {
     const p = JSON.parse(str);
     const ok = p && Number.isInteger(p.level) && p.level >= 1 && Number.isFinite(p.xp) && Number.isFinite(p.coins) && p.coins >= 0
       && Array.isArray(p.skins) && p.skins.every(i => SKINS[i]) && SKINS[p.skin] && p.skins.includes(p.skin)
-      && Array.isArray(p.quests) && p.quests.length === 3 && p.quests.every(x => QUESTS[x.q] && Number.isFinite(x.p));
+      && Array.isArray(p.quests) && p.quests.length === 3 && p.quests.every(x => QUESTS[x.q] && Number.isFinite(x.p))
+      && (p.rating === undefined || (Number.isFinite(p.rating) && p.rating >= 0));
     if (ok) return { ...newProfile(), ...p };
   } catch (e) {}
   return newProfile();
 }
 function loadProfile() { try { return parseProfile(localStorage.getItem(SAVE_KEY)); } catch (e) { return newProfile(); } }
-function saveProfile() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(profile)); } catch (e) {} }
+let selfTesting = false;  // self-check không được ghi đè hồ sơ thật
+function saveProfile() { if (selfTesting) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(profile)); } catch (e) {} }
 let profile = loadProfile();
 const unlocked = (kind, i, p = profile) => p.level >= UNLOCK[kind][i];
 
@@ -203,7 +224,8 @@ const KEYS = [
 const held = new Set();
 const fx = { freeze: 0, texts: [], parts: [], shake: 0 };
 let arena = ARENAS[0], arenaIdx = 0, bL = 30, bR = W - 30;
-let mstats = null, matchSummary = null, skinCur = 0, profileMsg = '';  // mstats: số liệu trận hiện tại của P1
+let mstats = null, matchSummary = null, skinCur = 0, profileMsg = '';  // mstats: số liệu trận hiện tại của người chơi máy này
+let mode = 'normal', aiLvl = 0.5, myIdx = 0;  // myIdx: võ sĩ do máy này điều khiển (khác 0 khi là khách trực tuyến)
 let scene = 'select', sceneT = 0, frame = 0, cpu = true, showBoxes = false;
 let F = [], P = [], timer = 0, wins = [0, 0], round = 1, roundMsg = '';
 const sel = [{ c: 0, w: 0, ready: false }, { c: 1, w: 1, ready: false }];
@@ -224,11 +246,12 @@ function setSt(f, st, len) { f.st = st; f.t = 0; f.len = len; }
 function startMove(f, kind, mv) { f.st = 'atk'; f.kind = kind; f.mv = mv; f.t = 0; f.hitDone = false; }
 function text(f, s, col = '#fff') { fx.texts.push({ x: f.x, y: f.y - 130, s, col, t: 50 }); }
 function spark(x, y, col, n) {
+  if (fx.parts.length > 300) return;  // giới hạn hạt để giữ khung hình ổn định
   for (let i = 0; i < n; i++)
     fx.parts.push({ x, y, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 6, col, t: 18 + (Math.random() * 12 | 0) });
 }
 function note(f, key, n = 1) {  // ghi số liệu nhiệm vụ, chỉ cho P1 trong trận thật
-  if (!mstats || f.i !== 0) return;
+  if (!mstats || f.i !== myIdx) return;
   mstats[key] = key === 'combo' ? Math.max(mstats[key] || 0, n) : (mstats[key] || 0) + n;
 }
 function gain(f, n) { f.en = Math.min(100, f.en + n); }
@@ -442,7 +465,7 @@ function ai(f, o) {
   if (aiS.guard > 0) { aiS.guard--; out.def = true; return out; }
   if (aiS.move) out[aiS.move] = true;
   if (--aiS.t > 0) return out;
-  aiS.t = 6 + (Math.random() * 9 | 0); aiS.move = null;
+  aiS.t = Math.round(10 - 8 * aiLvl) + (Math.random() * 9 | 0); aiS.move = null;  // aiLvl 0.5 = nhịp cũ
   const r = Math.random();
   if (f.st === 'hit' && f.combo >= 3 && f.en >= R.burstCost && r < 0.3) { out.def = true; return out; }
   if (!['idle', 'walk', 'atk'].includes(f.st)) return out;
@@ -450,7 +473,7 @@ function ai(f, o) {
   const useSkill = n => { if (f.cds[n] > 0) return false; out.skl = true; if (n === 1) out[back] = true; if (n === 2) out.down = true; return true; };
   if (o.st === 'atk' && o.mv.rng && o.t <= o.mv.su && d < o.mv.rng + 45) {  // đọc frame khởi động của đối thủ
     if (o.kind === 'gb') { if (r < 0.5) out.atk = true; else { out.down = true; out.def = true; } }
-    else if (r < 0.35) { out.def = true; aiS.guard = 12; }
+    else if (r < 0.15 + 0.4 * aiLvl) { out.def = true; aiS.guard = 12; }
     else if (r < 0.5 && useSkill(1)) {}
     else if (r < 0.65) { out.down = true; out.def = true; }
     return out;
@@ -471,7 +494,131 @@ function ai(f, o) {
   return out;
 }
 
+// ===== Trực tuyến (Giai đoạn 5) =====
+// WebRTC P2P, không cần máy chủ game: hai bên trao đổi mã kết nối bằng tay. Mô phỏng lockstep: chỉ gửi phím bấm,
+// mỗi máy tự mô phỏng cùng một trận; định kỳ so mã băm trạng thái để phát hiện lệch đồng bộ hoặc bị sửa dữ liệu.
+// shortcut: chỉ có STUN, không có TURN – mạng NAT chặt có thể không kết nối được; cần máy chủ TURN khi phát hành.
+const NET_DELAY = 3, HASH_EVERY = 60, BTN = ['left', 'right', 'up', 'down', 'atk', 'skl', 'def', 'ult'];
+const net = { pc: null, ch: null, my: 0, connected: false, on: false, frame: 0, sent: 0, inputs: [{}, {}], hashes: {}, peerHashes: {}, cur: null, wait: 0 };
+const $ = id => document.getElementById(id);
+const encodeInp = o => BTN.reduce((k, b, i) => k | (o[b] ? 1 << i : 0), 0);
+const decodeInp = k => Object.fromEntries(BTN.map((b, i) => [b, !!(k & (1 << i))]));
+const stateHash = () => F.map(f => [Math.round(f.x * 100), Math.round(f.y * 100), f.hp, Math.round(f.en * 100), f.st, f.combo].join()).join('|')
+  + `|${timer}|${wins}|${round}`;
+const netStatus = s => { $('netStatus').textContent = s; };
+const showNet = v => { $('net').hidden = !v; };
+const encodeDesc = d => btoa(JSON.stringify({ type: d.type, sdp: d.sdp }));
+function decodeDesc(code, type) {  // mã dán vào là dữ liệu từ bên ngoài: kiểm tra trước khi dùng
+  try {
+    const d = JSON.parse(atob(code.trim()));
+    if (d && d.type === type && typeof d.sdp === 'string' && d.sdp.length < 20000) return d;
+  } catch (e) {}
+  return null;
+}
+function validMsg(m) {  // tin nhắn từ đối thủ: chỉ nhận đúng dạng, đúng phạm vi
+  if (!m || typeof m !== 'object') return false;
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  const pick = s => s && int(s.c, CHARS.length - 1) && int(s.w, WEAPONS.length - 1);
+  switch (m.t) {
+    case 'sel': return pick(m);
+    case 'start': return int(m.arena, ARENAS.length - 1) && Array.isArray(m.sels) && m.sels.length === 2 && m.sels.every(pick);
+    case 'in': return int(m.f, 1e7) && int(m.k, 255);
+    case 'h': return int(m.f, 1e7) && typeof m.h === 'string' && m.h.length < 500;
+  }
+  return false;
+}
+const iceDone = pc => new Promise(r => {
+  if (pc.iceGatheringState === 'complete') return r();
+  pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && r());
+  setTimeout(r, 4000);
+});
+const send = m => { if (net.ch && net.ch.readyState === 'open') net.ch.send(JSON.stringify(m)); };
+function netClose() {
+  if (net.ch) { net.ch.onclose = null; net.ch.close(); }
+  if (net.pc) net.pc.close();
+  Object.assign(net, { pc: null, ch: null, connected: false, on: false, cur: null });
+  myIdx = 0;
+}
+function useChannel(ch) {
+  net.ch = ch;
+  ch.onopen = () => {
+    net.connected = true; myIdx = net.my; mode = 'normal'; cpu = false;
+    sel.forEach(s => s.ready = false); fixSel(); scene = 'select'; showNet(false);
+  };
+  ch.onclose = () => { netClose(); scene = 'select'; sel.forEach(s => s.ready = false); netStatus('Đối thủ đã ngắt kết nối.'); };
+  ch.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (validMsg(m)) onNetMsg(m); };
+}
+async function netHost() {
+  netClose(); net.my = 0;
+  const pc = net.pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  useChannel(pc.createDataChannel('game'));
+  await pc.setLocalDescription(await pc.createOffer()); netStatus('Đang tạo mã phòng…');
+  await iceDone(pc);
+  $('netMine').value = encodeDesc(pc.localDescription);
+  netStatus('Gửi "mã của bạn" cho đối thủ. Khi họ gửi lại mã trả lời, dán vào ô dưới rồi bấm bước 3.');
+}
+async function netJoin() {
+  const d = decodeDesc($('netPeer').value, 'offer');
+  if (!d) return netStatus('Mã phòng không hợp lệ.');
+  netClose(); net.my = 1;
+  const pc = net.pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  pc.ondatachannel = e => useChannel(e.channel);
+  try {
+    await pc.setRemoteDescription(d); await pc.setLocalDescription(await pc.createAnswer());
+  } catch (e) { return netStatus('Không dùng được mã phòng: ' + e.message); }
+  netStatus('Đang tạo mã trả lời…'); await iceDone(pc);
+  $('netMine').value = encodeDesc(pc.localDescription);
+  netStatus('Gửi "mã của bạn" (mã trả lời) cho chủ phòng rồi chờ kết nối…');
+}
+async function netAccept() {
+  const d = decodeDesc($('netPeer').value, 'answer');
+  if (!d || !net.pc || net.my !== 0) return netStatus('Mã trả lời không hợp lệ, hoặc bạn chưa tạo phòng.');
+  try { await net.pc.setRemoteDescription(d); netStatus('Đang kết nối…'); } catch (e) { netStatus('Không kết nối được: ' + e.message); }
+}
+function onNetMsg(m) {
+  const peer = 1 - net.my;
+  if (m.t === 'sel') { Object.assign(sel[peer], { c: m.c, w: m.w, ready: true }); maybeStartNet(); }
+  else if (m.t === 'start' && net.my === 1) { arenaIdx = m.arena; m.sels.forEach((s, i) => Object.assign(sel[i], { c: s.c, w: s.w })); startNetMatch(); }
+  else if (m.t === 'in' && net.on) net.inputs[peer][m.f] = m.k;
+  else if (m.t === 'h' && net.on) { net.peerHashes[m.f] = m.h; checkHash(m.f); }
+}
+function maybeStartNet() {  // chủ phòng chốt cấu hình trận khi cả hai sẵn sàng
+  if (net.my !== 0 || !sel[0].ready || !sel[1].ready) return;
+  send({ t: 'start', arena: arenaIdx, sels: sel.map(s => ({ c: s.c, w: s.w })) });
+  startNetMatch();
+}
+function startNetMatch() {
+  Object.assign(net, { on: true, frame: 0, sent: NET_DELAY - 1, inputs: [{}, {}], hashes: {}, peerHashes: {}, wait: 0 });
+  for (let f = 0; f < NET_DELAY; f++) net.inputs[0][f] = net.inputs[1][f] = 0;
+  frame = 0; cpu = false; mode = 'normal'; wins = [0, 0]; round = 1; mstats = {}; matchSummary = null;
+  startRound();
+}
+function checkHash(f) {
+  if (net.hashes[f] === undefined || net.peerHashes[f] === undefined) return;
+  if (net.hashes[f] !== net.peerHashes[f]) { net.on = false; scene = 'desync'; }
+  delete net.hashes[f]; delete net.peerHashes[f];
+}
+function netTick() {  // chỉ mô phỏng frame tiếp theo khi đã có phím của cả hai bên
+  if (net.sent < net.frame + NET_DELAY) {
+    const f = net.frame + NET_DELAY, k = encodeInp(readHuman(0));  // mỗi máy đều dùng bộ phím của P1
+    net.inputs[net.my][f] = k; send({ t: 'in', f, k }); net.sent = f;
+  }
+  if (net.inputs[1 - net.my][net.frame] === undefined) { net.wait++; return; }
+  net.wait = 0;
+  net.cur = [decodeInp(net.inputs[0][net.frame]), decodeInp(net.inputs[1][net.frame])];
+  tick(); net.cur = null;
+  delete net.inputs[0][net.frame]; delete net.inputs[1][net.frame];
+  net.frame++;
+  if (net.frame % HASH_EVERY === 0) {
+    net.hashes[net.frame] = stateHash(); send({ t: 'h', f: net.frame, h: net.hashes[net.frame] }); checkHash(net.frame);
+  }
+  if (scene === 'matchEnd') net.on = false;
+}
+$('netHost').onclick = netHost; $('netJoin').onclick = netJoin; $('netAccept').onclick = netAccept;
+$('netQuit').onclick = () => { netClose(); showNet(false); scene = 'select'; };
+
 addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('#net') && e.code !== 'Escape') return;  // đang gõ/dán mã, không điều khiển game
   if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Slash' || e.code === 'Quote') e.preventDefault();
   if (!e.repeat) onKey(e.code);
   held.add(e.code);
@@ -487,11 +634,20 @@ function openStep(cur, d, kind) {
   return n;
 }
 function fixSel() { sel.forEach(s => { if (!unlocked('chars', s.c)) s.c = 0; if (!unlocked('weapons', s.w)) s.w = 0; }); }
-function finishMatch() { matchSummary = applyMatch(profile, mstats || {}, wins[0] > wins[1], wins[0]); mstats = null; saveProfile(); }
+function finishMatch() {
+  const won = wins[myIdx] > wins[1 - myIdx], oldRank = rankName(profile.rating);
+  matchSummary = applyMatch(profile, mstats || {}, won, wins[myIdx]);
+  if (mode === 'ranked') {  // CPU xếp hạng mang cùng điểm với người chơi
+    const d = eloDelta(profile.rating, profile.rating, won);
+    profile.rating = Math.max(0, profile.rating + d);
+    matchSummary.rating = { d, now: profile.rating, rankUp: rankName(profile.rating) !== oldRank ? rankName(profile.rating) : '' };
+  }
+  mstats = null; saveProfile();
+}
 
 function onKey(c) {
   if (c === 'Backquote') showBoxes = !showBoxes;
-  if (c === 'Escape') { scene = 'select'; sel.forEach(s => s.ready = false); }
+  if (c === 'Escape') { if (net.pc) netClose(); showNet(false); scene = 'select'; sel.forEach(s => s.ready = false); }
   if (scene === 'profile') {
     if (c === 'KeyA' || c === 'ArrowLeft') skinCur = (skinCur + SKINS.length - 1) % SKINS.length;
     if (c === 'KeyD' || c === 'ArrowRight') skinCur = (skinCur + 1) % SKINS.length;
@@ -504,14 +660,17 @@ function onKey(c) {
     }
     if (c === 'KeyP') scene = 'select';
   } else if (scene === 'select') {
-    const s0 = sel[0], s1 = sel[1];
+    const s0 = sel[myIdx], s1 = sel[1], online = net.connected;  // trực tuyến: mỗi máy chỉ chọn cho võ sĩ của mình, bằng phím P1
     if (c === 'KeyP') { scene = 'profile'; profileMsg = ''; skinCur = profile.skin; return; }
+    if (c === 'KeyO' && !online) { scene = 'online'; showNet(true); netStatus(''); return; }
     if (!s0.ready) {
       if (c === 'KeyA' || c === 'KeyD') s0.c = openStep(s0.c, c === 'KeyD' ? 1 : -1, 'chars');
       if (c === 'KeyW' || c === 'KeyS') s0.w = openStep(s0.w, 1, 'weapons');
     }
-    if (c === 'KeyF') s0.ready = true;
-    if (c === 'KeyB') cpu = !cpu;
+    if (c === 'KeyF' && !s0.ready) { s0.ready = true; if (online) { send({ t: 'sel', c: s0.c, w: s0.w }); maybeStartNet(); } }
+    if (online) { if (c === 'KeyN' && net.my === 0) arenaIdx = (arenaIdx + 1) % ARENAS.length; return; }
+    if (c === 'KeyB' && mode !== 'ranked') cpu = !cpu;
+    if (c === 'KeyM') { mode = mode === 'ranked' ? 'normal' : 'ranked'; if (mode === 'ranked') cpu = true; }
     if (c === 'KeyN') arenaIdx = (arenaIdx + 1) % ARENAS.length;
     if (!cpu && !s1.ready) {
       if (c === 'ArrowLeft' || c === 'ArrowRight') s1.c = openStep(s1.c, c === 'ArrowRight' ? 1 : -1, 'chars');
@@ -519,7 +678,7 @@ function onKey(c) {
     }
     if (!cpu && KEYS[1].atk.includes(c)) s1.ready = true;
     if (s0.ready && (cpu || s1.ready)) { wins = [0, 0]; round = 1; mstats = {}; matchSummary = null; startRound(); }
-  } else if (scene === 'matchEnd' && (c === 'Enter' || c === 'KeyF')) {
+  } else if ((scene === 'matchEnd' || scene === 'desync') && (c === 'Enter' || c === 'KeyF')) {
     scene = 'select'; sel.forEach(s => s.ready = false);
   }
 }
@@ -527,9 +686,10 @@ function onKey(c) {
 // ===== Vòng trận =====
 function startRound() {
   if (cpu) { sel[1].c = Math.random() * CHARS.length | 0; sel[1].w = Math.random() * WEAPONS.length | 0; }
-  arena = ARENAS[arenaIdx]; bL = 30; bR = W - 30; fx.parts = []; fx.shake = 0;
+  arena = ARENAS[mode === 'ranked' ? 0 : arenaIdx]; bL = 30; bR = W - 30; fx.parts = []; fx.shake = 0;  // xếp hạng luôn ở sân cân bằng
+  aiLvl = mode === 'ranked' ? aiLevelFor(profile.rating) : 0.5;
   F = sel.map((s, i) => mkFighter(i, CHARS[s.c], WEAPONS[s.w]));
-  F[0].skinColor = SKINS[profile.skin].color;
+  F[myIdx].skinColor = SKINS[profile.skin].color;
   timer = R.roundTime * 60; fx.texts = []; P = []; fx.freeze = 0; Object.assign(aiS, { t: 0, move: null, guard: 0 });
   scene = 'intro'; sceneT = 0;
 }
@@ -545,7 +705,7 @@ function tick() {
 
   F.forEach((f, i) => {
     f.prev = f.inp;
-    f.inp = scene !== 'fight' ? {} : (i === 1 && cpu ? ai(f, F[0]) : readHuman(i));
+    f.inp = scene !== 'fight' ? {} : net.cur ? net.cur[i] : (i === 1 && cpu ? ai(f, F[0]) : readHuman(i));
   });
   step(F[0], F[1]); step(F[1], F[0]);
   pushApart();
@@ -644,7 +804,7 @@ function hud() {
     bar(x, 48, 200 + 0, 10, f.en / 100, f.en >= R.ultCost ? '#ffd54a' : '#a1887f', right);
     g.fillStyle = '#ddd'; g.font = '13px sans-serif'; g.textAlign = right ? 'right' : 'left';
     const tx = right ? W - 20 : 20;
-    g.fillText(`P${i + 1}${i === 1 && cpu ? ' (CPU)' : ''} · ${f.ch.name} · ${f.wp.name}  ${Math.ceil(f.hp)}`, tx, 76);
+    g.fillText(`P${i + 1}${i === 1 && cpu ? ' (CPU)' : ''}${net.connected && i === myIdx ? ' (Bạn)' : ''} · ${f.ch.name} · ${f.wp.name}  ${Math.ceil(f.hp)}`, tx, 76);
     g.fillText(f.wp.skills.map((s, n) => `${s.name} ${f.cds[n] ? (f.cds[n] / 60).toFixed(1) + 's' : '✓'}`).join(' · '), tx, 94);
     if (f.en >= R.burstCost) g.fillText(f.en >= R.ultCost ? 'ULT SẴN SÀNG · BỨT PHÁ' : 'BỨT PHÁ sẵn sàng', tx, 112);
     for (let k = 0; k < R.winsNeeded; k++) {
@@ -683,20 +843,37 @@ function drawSelect() {
     }
     g.font = 'bold 18px sans-serif';
     g.fillStyle = s.ready || isCpu ? '#66bb6a' : '#ffd54a';
-    g.fillText(s.ready || isCpu ? 'SẴN SÀNG' : `Bấm ${i ? 'Num1 / .' : 'F'} để sẵn sàng`, x + 20, 385);
+    const remote = net.connected && i !== myIdx;
+    g.fillText(s.ready || isCpu ? 'SẴN SÀNG' : remote ? 'Đối thủ đang chọn…' : `Bấm ${i && !net.connected ? 'Num1 / .' : 'F'} để sẵn sàng`, x + 20, 385);
+    if (net.connected) { g.fillStyle = '#7ee8fa'; g.font = '14px sans-serif'; g.fillText(i === myIdx ? '(Bạn)' : '(Đối thủ trực tuyến)', x + 20, 405); }
   });
   const ar = ARENAS[arenaIdx];
-  center(`Đấu trường (N): ${ar.name} – ${ar.desc}`, 440, 16, '#ffd54a');
-  center(`B: ${cpu ? 'đang đấu với CPU – bấm để chơi 2 người' : 'đang chơi 2 người – bấm để đấu CPU'}`, 468, 16, '#aaa');
+  if (mode === 'ranked')
+    center(`M: XẾP HẠNG – ${rankName(profile.rating)} ${profile.rating} điểm · đấu CPU độ khó ${Math.round(aiLevelFor(profile.rating) * 100)}% · sân Training Grounds`, 440, 16, '#ffd54a');
+  else center(`M: Đấu thường · Đấu trường (N): ${ar.name} – ${ar.desc}`, 440, 16, '#ffd54a');
+  center(`B: ${cpu ? 'đang đấu với CPU – bấm để chơi 2 người' : 'đang chơi 2 người – bấm để đấu CPU'} · O: đấu trực tuyến`, 468, 16, '#aaa');
   const nC = UNLOCK.chars.filter((_, i) => unlocked('chars', i)).length, nW = UNLOCK.weapons.filter((_, i) => unlocked('weapons', i)).length;
   center(`Cấp ${profile.level} · ${profile.coins} xu · đã mở ${nC}/${CHARS.length} nhân vật, ${nW}/${WEAPONS.length} vũ khí · P: hồ sơ, nhiệm vụ, trang phục`, 500, 15, '#b39ddb');
+}
+
+function drawOnline() {
+  center('ĐẤU TRỰC TUYẾN 1 VS 1', 70, 30);
+  [
+    'Không cần tài khoản hay máy chủ game: hai máy kết nối thẳng với nhau (WebRTC).',
+    'Chủ phòng: bấm "1. Tạo phòng", gửi mã cho đối thủ qua tin nhắn.',
+    'Đối thủ: dán mã, bấm "2. Vào phòng", rồi gửi lại mã trả lời.',
+    'Chủ phòng: dán mã trả lời, bấm "3. Nhận mã trả lời". Kết nối xong sẽ tự về màn chọn.',
+    'Mỗi người dùng phím của P1 (WASD, F G H T). Chủ phòng chọn đấu trường bằng N.',
+    'Chỉ phím bấm được gửi qua mạng; hai máy so trạng thái mỗi giây để phát hiện gian lận.',
+  ].forEach((t, k) => center(t, 140 + k * 34, 16, k ? '#ddd' : '#b39ddb'));
+  center('Các nút ở bên dưới khung game · Esc để quay lại', 400, 15, '#aaa');
 }
 
 function drawProfile() {
   const p = profile;
   center('HỒ SƠ & TIẾN TRÌNH', 50, 28);
   g.textAlign = 'left'; g.fillStyle = '#ddd'; g.font = '16px sans-serif';
-  g.fillText(`Cấp ${p.level}   ·   XP ${p.xp}/${xpNeed(p.level)}   ·   ${p.coins} xu   ·   ${p.matches} trận, thắng ${p.wins}`, 60, 88);
+  g.fillText(`Cấp ${p.level}   ·   XP ${p.xp}/${xpNeed(p.level)}   ·   ${p.coins} xu   ·   ${p.matches} trận, thắng ${p.wins}   ·   Hạng ${rankName(p.rating)} (${p.rating})`, 60, 88);
   bar(60, 98, 840, 8, p.xp / xpNeed(p.level), '#7e57c2');
 
   g.fillStyle = '#ffd54a'; g.font = 'bold 17px sans-serif'; g.fillText('Nhiệm vụ', 60, 140);
@@ -731,14 +908,14 @@ function drawProfile() {
 }
 
 function draw() {
-  const menu = scene === 'select' || scene === 'profile';
+  const menu = scene === 'select' || scene === 'profile' || scene === 'online';
   const ar = menu ? ARENAS[0] : arena;
   g.fillStyle = ar.sky; g.fillRect(0, 0, W, H);
   g.save();
   if (fx.shake > 0) g.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
   g.fillStyle = ar.floor; g.fillRect(-20, GROUND, W + 40, H - GROUND);
   g.fillStyle = '#ffffff22'; g.fillRect(-20, GROUND, W + 40, 3);
-  if (menu) { g.restore(); return scene === 'select' ? drawSelect() : drawProfile(); }
+  if (menu) { g.restore(); return scene === 'select' ? drawSelect() : scene === 'profile' ? drawProfile() : drawOnline(); }
   if (ar.lava) {
     g.fillStyle = frame % 20 < 10 ? '#ff5722' : '#ff7043';
     g.fillRect(-20, GROUND, ar.lava + 20, 8); g.fillRect(W - ar.lava, GROUND, ar.lava + 20, 8);
@@ -763,6 +940,13 @@ function draw() {
   }
   g.globalAlpha = 1;
   if (scene === 'intro') center(sceneT < 60 ? `HIỆP ${round}` : 'FIGHT!', 250);
+  if (net.on && net.wait > 20) center('Đang chờ đối thủ…', 300, 20, '#7ee8fa');
+  if (scene === 'desync') {
+    g.fillStyle = '#000000cc'; g.fillRect(0, 170, W, 200);
+    center('MẤT ĐỒNG BỘ – TRẬN BỊ HỦY', 240, 34, '#ef5350');
+    center('Trạng thái trận ở hai máy khác nhau (lỗi mạng hoặc dữ liệu bị sửa). Không ai được tính thắng.', 285, 16, '#ddd');
+    center('Enter để về màn chọn', 330, 16, '#ccc');
+  }
   if (scene === 'roundEnd') center(roundMsg, 250, 36);
   if (scene === 'matchEnd') {
     g.fillStyle = '#000000aa'; g.fillRect(0, 170, W, 260);
@@ -773,6 +957,7 @@ function draw() {
       s.quests.forEach(q => lines.push(`Hoàn thành nhiệm vụ: ${q}`));
       s.levels.forEach(lv => lines.push(`LÊN CẤP ${lv}!`));
       if (s.unlocks.length) lines.push(`Mở khóa: ${s.unlocks.join(', ')}`);
+      if (s.rating) lines.push(`Điểm xếp hạng ${s.rating.d >= 0 ? '+' : ''}${s.rating.d} → ${s.rating.now}${s.rating.rankUp ? ` · Hạng mới: ${s.rating.rankUp}` : ''}`);
       lines.forEach((t, k) => center(t, 262 + k * 26, 17, k === 0 ? '#fff' : '#7ee8fa'));
     }
     center('Enter để chơi lại', 410, 16, '#ccc');
@@ -783,13 +968,14 @@ function draw() {
 let acc = 0, last = performance.now();
 function loop(now) {
   acc = Math.min(acc + now - last, 250); last = now;
-  while (acc >= 1000 / 60) { tick(); acc -= 1000 / 60; }
+  while (acc >= 1000 / 60) { if (net.on) netTick(); else tick(); acc -= 1000 / 60; }
   draw();
   requestAnimationFrame(loop);
 }
 
 // ===== Tự kiểm tra Combat Trinity: mở index.html?test rồi xem Console =====
 if (location.search.includes('test')) {
+  selfTesting = true;
   const mk = () => { const a = mkFighter(0, CHARS[0], WEAPONS[0]), b = mkFighter(1, CHARS[0], WEAPONS[0]); b.x = 300; return [a, b]; };
   const atk = (f, k) => { startMove(f, k, k === 'light' ? f.wp.light[0] : f.wp[k]); f.t = f.mv.su + 1; };
   const guard = (f, t, ok = true) => { f.st = 'guard'; f.t = t; f.parryOk = ok; };
@@ -894,7 +1080,39 @@ if (location.search.includes('test')) {
   { mstats = {}; const [a, b] = mk(); note(b, 'parry'); note(a, 'combo', 4); note(a, 'combo', 2);
     check(!mstats.parry && mstats.combo === 4, 'Chỉ ghi số liệu nhiệm vụ cho P1'); mstats = null; }
 
+  // Giai đoạn 5
+  check(eloDelta(1000, 1000, true) === 16 && eloDelta(1000, 1000, false) === -16 && eloDelta(1000, 1400, true) > 16,
+    'Elo: ±16 khi ngang điểm, thắng đối thủ mạnh hơn được nhiều hơn');
+  check(rankName(1000) === 'Đồng' && rankName(1300) === 'Vàng' && rankName(2000) === 'Kim cương', 'Bậc xếp hạng theo điểm');
+  check(aiLevelFor(800) === 0 && aiLevelFor(1600) === 1 && aiLevelFor(1250) === 0.5, 'Độ khó CPU xếp hạng theo điểm');
+  { const saved = profile; profile = newProfile(); mode = 'ranked'; wins = [2, 1]; mstats = {}; finishMatch();
+    check(profile.rating === 1016 && matchSummary.rating.d === 16 && profile.level === 2, 'Thắng trận xếp hạng: +16 điểm và vẫn nhận thưởng thường');
+    profile = saved; mode = 'normal'; wins = [0, 0]; matchSummary = null; }
+  check(BTN.every((b, i) => decodeInp(1 << i)[b]) && encodeInp(decodeInp(173)) === 173, 'Mã hóa phím bấm gửi qua mạng');
+  check(validMsg({ t: 'in', f: 10, k: 5 }) && !validMsg({ t: 'in', f: -1, k: 5 }) && !validMsg({ t: 'in', f: 1, k: 999 })
+    && !validMsg({ t: 'sel', c: 99, w: 0 }) && !validMsg({ t: 'start', arena: 0, sels: [{ c: 0, w: 0 }] }) && !validMsg({ t: 'hack' }) && !validMsg(null),
+    'Tin nhắn mạng sai dạng hoặc ngoài phạm vi bị bỏ qua');
+  check(decodeDesc('rác!!', 'offer') === null && decodeDesc(btoa(JSON.stringify({ type: 'answer', sdp: 'x' })), 'offer') === null
+    && decodeDesc(btoa(JSON.stringify({ type: 'offer', sdp: 'v=0' })), 'offer').sdp === 'v=0', 'Mã kết nối dán vào được kiểm tra');
+  { // lockstep chỉ đúng khi mô phỏng tất định: chạy hai lần cùng chuỗi phím bấm phải ra cùng trạng thái
+    const run = () => {
+      frame = 0; wins = [0, 0]; round = 1; arenaIdx = 2; cpu = false;
+      Object.assign(sel[0], { c: 2, w: 3 }); Object.assign(sel[1], { c: 3, w: 4 });
+      startRound(); scene = 'fight';
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 2400; i++) { net.cur = [decodeInp(rnd() * 256 | 0), decodeInp(rnd() * 256 | 0)]; tick(); }
+      net.cur = null; return stateHash();
+    };
+    const saved = profile; profile = newProfile();  // trận thử có thể kết thúc và cộng thưởng: dùng hồ sơ tạm
+    const h1 = run(), h2 = run();
+    profile = saved;
+    check(h1 === h2, 'Mô phỏng tất định: cùng phím bấm cho cùng kết quả (điều kiện của lockstep)');
+  }
+  frame = 0; wins = [0, 0]; round = 1; arenaIdx = 0; cpu = true; matchSummary = null; mstats = null;
+  Object.assign(sel[0], { c: 0, w: 0, ready: false }); Object.assign(sel[1], { c: 1, w: 1, ready: false }); scene = 'select';
+
   fx.freeze = 0; fx.texts = []; fx.parts = []; fx.shake = 0; P = [];
+  selfTesting = false;
   console.log(`Self-check: ${ok}/${total} đạt`);
 }
 
