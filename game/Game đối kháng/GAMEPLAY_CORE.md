@@ -1,4 +1,4 @@
-# ARENA LEGENDS – Gameplay Core v0.1 (Giai đoạn 1: Combat Prototype)
+# ARENA LEGENDS – Gameplay Core v0.2 (Giai đoạn 1–2: Combat Prototype + Combat System)
 
 Bản này là bước tiếp theo của tài liệu nghiên cứu: biến concept thành số liệu cụ thể để chơi thử.
 Mọi con số dưới đây **đã được cài vào `prototype/index.html`** (các hằng `R`, `CHARS`, `WEAPONS`). Khi chỉnh cân bằng, sửa ở code rồi cập nhật lại bảng này.
@@ -7,12 +7,12 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 
 ## 1. Phạm vi prototype
 
-| Hạng mục | Giai đoạn 1 có | Để sau |
+| Hạng mục | Đã có (GĐ 1–2) | Để sau |
 |---|---|---|
 | Nhân vật | Warrior, Guardian | 4 lớp còn lại |
 | Vũ khí | Kiếm, Rìu | Thương, Song đao, Trượng, Quyền giáp |
-| Kỹ năng | 1 kỹ năng / vũ khí + 1 Ultimate | 3 kỹ năng tùy chọn, nội tại |
-| Phòng thủ | Đỡ, Parry, Né, Phá thủ, Counter Hit | Feint, Grab, Combo Breaker |
+| Kỹ năng | 3 kỹ năng / vũ khí (tấn công, phòng thủ, chiến thuật) + 1 Ultimate | Tự chọn bộ kỹ năng trước trận, nội tại |
+| Phòng thủ | Đỡ, Parry, Né, Phá thủ, Counter Hit, **Combo Breaker** | Feint, Grab |
 | Đấu trường | 1 sàn phẳng có tường | Hazard, tương tác, biến đổi |
 | Chế độ | 2 người cùng máy, hoặc đấu với CPU | Online, xếp hạng |
 
@@ -22,7 +22,10 @@ Mọi con số dưới đây **đã được cài vào `prototype/index.html`** 
 |---|---|---|
 | Di chuyển / Nhảy | A D / W | ← → / ↑ |
 | Tấn công | F | Numpad1 hoặc `.` |
-| Kỹ năng | G | Numpad2 hoặc `/` |
+| Kỹ năng 1 (tấn công) | G | Numpad2 hoặc `/` |
+| Kỹ năng 2 (phòng thủ) | lùi + G | lùi + Kỹ năng |
+| Kỹ năng 3 (chiến thuật) | S + G | ↓ + Kỹ năng |
+| Combo Breaker | H khi đang bị combo | Phòng thủ khi đang bị combo |
 | Phòng thủ (giữ = đỡ, chạm đúng lúc = parry) | H | Numpad3 hoặc Shift phải |
 | Chiêu cuối | T | Numpad5 hoặc `'` |
 | Phá thủ | S + F | ↓ + Tấn công |
@@ -44,6 +47,8 @@ Phím chung: `B` bật/tắt CPU cho P2 (ở màn chọn), `` ` `` hiện hitbox
 | Thả đỡ | 10 frame hồi | cái giá của việc đoán sai |
 | Parry thành công | kẻ tấn công choáng 34 frame | đủ để trừng phạt bằng combo |
 | Né | 24 frame, bất tử frame 3–16, lùi 6 px/frame | |
+| Combo Breaker | 50 năng lượng, từ hit thứ 2 của combo | bất tử 20 frame; đối thủ trong 220 px bị đẩy văng, choáng 24 frame |
+| Giáp (Iron Skin) | nhận 70% sát thương, không bị choáng | Ultimate xuyên giáp |
 
 ## 4. Combat Trinity – bảng xử lý va chạm
 
@@ -51,9 +56,11 @@ Khi một đòn chạm đối thủ, kết quả được quyết định theo t
 
 | Đòn của A | Trạng thái của B | Kết quả |
 |---|---|---|
-| Phá thủ | Đang đỡ / đang parry / đang thả đỡ | **PHÁ THỦ**: B mất máu, choáng 45–60 frame |
+| Phá thủ | Đang đỡ / đang parry / đang thả đỡ / Counter Stance | **PHÁ THỦ**: B mất máu, choáng 45–60 frame |
 | Phá thủ | Đứng tự do | Đòn yếu: 60% sát thương, choáng 20 frame |
-| Đòn thường / kỹ năng | Trong cửa sổ parry, quay mặt về A | **PHẢN ĐÒN**: A choáng 34 frame, hitstop 14 frame |
+| Đòn cận chiến (không phải Ultimate) | Đang Counter Stance, quay mặt về A | **PHẢN KÍCH**: A trúng 100 dmg, bị hất tung; B hành động được ngay |
+| Đòn thường / kỹ năng / đạn | Trong cửa sổ parry, quay mặt về A | **PHẢN ĐÒN**: A choáng 34 frame (đạn thì chỉ bị hủy), hitstop 14 frame |
+| Đòn bất kỳ (trừ Ultimate) | Đang có Giáp | Nhận 70% sát thương, không bị choáng |
 | Đòn bất kỳ | Đang đỡ, quay mặt về A | Bị chặn: blockstun, không mất máu (Ultimate gây 25%) |
 | Đòn bất kỳ | Đang ở frame khởi động của một đòn | **COUNTER HIT**: +30% sát thương, +8 frame choáng |
 | Đòn bất kỳ | Còn lại | Trúng đòn thường |
@@ -64,6 +71,8 @@ Kết quả là vòng khắc chế:
 - **Phản đòn thắng Tấn công**.
 - **Né** vượt qua mọi thứ trong các frame bất tử, nhưng 8 frame cuối bị trừng phạt được.
 - **Ultimate** không parry được, nhưng đỡ hoặc né được.
+- **Counter Stance** là parry dài hơn nhưng có hồi: thua Phá thủ và đạn, đặt sai thì mất 20 frame hồi.
+- **Đạn** (Blade Wave, Chain Hook) xuyên Counter Stance, nhưng parry hoặc đỡ được.
 
 ## 5. Combo và giới hạn
 
@@ -79,6 +88,7 @@ Giới hạn chống combo vô hạn:
 - **Hitstun giảm dần**: `max(6, hitstun − 2·(n−1))` frame.
 - **Trần combo**: đến hit thứ 8, đối thủ bị đánh văng và không trúng thêm đòn nào cho đến khi đứng dậy.
 - Bị đánh trên không: nảy lên nhẹ, chỉ hồi lại khi chạm đất.
+- **Combo Breaker (Bứt phá)**: từ hit thứ 2, bấm Phòng thủ và tốn 50 năng lượng để thoát combo. Năng lượng dùng chung với Ultimate, nên mỗi lần thoát combo là một lựa chọn đánh đổi.
 
 ## 6. Nhân vật
 
@@ -101,7 +111,9 @@ Cột: khởi động / đánh trúng / hồi (frame) · sát thương · tầm 
 | Đánh 3 | 7 / 4 / 20 | 80 | 80 | 26 / 14 | hất tung |
 | Trên không | 4 / 6 / 8 | 50 | 65 | 18 / 10 | |
 | Phá thủ | 16 / 4 / 22 | 60 | 60 | phá thủ 45 | |
-| Sword Dash | 8 / 10 / 18 | 90 | 60 | 24 / 12 | lao 13 px/frame, hồi 5 s |
+| KN1 Sword Dash | 8 / 10 / 18 | 90 | 60 | 24 / 12 | lao 13 px/frame, hồi 5 s |
+| KN2 Counter Stance | 3 / 30 / 20 | 100 | – | 30 / – | thế phản kích 30 frame, hất tung, hồi 7 s |
+| KN3 Blade Wave | 12 / – / 18 | 60 | ~560 | 18 / 10 | đạn 8 px/frame, sống 70 frame, hồi 6 s |
 | Ult: Blade Storm | 6 / 8 / 30 | 260 | 120 | 50 / 24 | hất tung |
 
 ### Rìu: chậm, nặng, phá thủ mạnh
@@ -112,7 +124,9 @@ Cột: khởi động / đánh trúng / hồi (frame) · sát thương · tầm 
 | Đánh 2 | 11 / 5 / 24 | 110 | 90 | 28 / 18 | hất tung |
 | Trên không | 7 / 6 / 12 | 80 | 75 | 20 / 14 | |
 | Phá thủ | 13 / 5 / 20 | 90 | 75 | phá thủ 60 | nhanh và mạnh hơn kiếm |
-| Earth Splitter | 16 / 6 / 22 | 130 | 160 | 30 / 16 | đập đất tầm xa, hồi 6 s |
+| KN1 Earth Splitter | 16 / 6 / 22 | 130 | 160 | 30 / 16 | đập đất tầm xa, hồi 6 s |
+| KN2 Iron Skin | 10 / – / 12 | – | – | – | giáp 3 s, hồi 12 s |
+| KN3 Chain Hook | 14 / – / 24 | 40 | ~330 | 26 / 12 | móc 11 px/frame, kéo đối thủ về trước mặt, hồi 8 s |
 | Ult: Berserk Smash | 8 / 8 / 34 | 320 | 130 | 50 / 28 | hất tung |
 
 ## 8. Trận đấu mẫu (kịch bản thử nghiệm)
@@ -132,4 +146,6 @@ Mục tiêu đo khi chơi thử: một chuỗi trừng phạt tối đa không v
 - Cửa sổ parry 8 frame quá dễ hay quá khó? Có nên giảm còn 6?
 - Rìu có quá chậm so với kiếm không (đánh 1: 9 so với 5 frame)?
 - Trần combo 8 hit có tạo cảm giác bị cắt ngang không?
-- Có nên thêm Combo Breaker (tốn 50 năng lượng) ở Giai đoạn 2?
+- Combo Breaker 50 năng lượng có quá rẻ không? Người bị combo hay dùng nó trước khi đủ 100 để tung Ultimate?
+- Chain Hook + combo rìu có khiến Rìu khắc chế Kiếm (Blade Wave) quá mạnh ở tầm xa không?
+- Iron Skin 3 s có khiến Rìu chỉ cần đánh đổi đòn thay vì đọc đối thủ không?
