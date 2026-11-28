@@ -17,7 +17,7 @@
   &nbsp; <b>P2:</b> mũi tên, <kbd>Num1</kbd>/<kbd>.</kbd> đánh, <kbd>Num2</kbd>/<kbd>/</kbd> kỹ năng, <kbd>Num3</kbd>/<kbd>Shift phải</kbd> phòng thủ, <kbd>Num5</kbd>/<kbd>'</kbd> chiêu cuối.<br>
   Kỹ năng: Kỹ năng = kỹ năng 1, lùi + Kỹ năng = kỹ năng 2 (phòng thủ), ↓ + Kỹ năng = kỹ năng 3 (chiến thuật). Bị combo từ 2 hit: bấm Phòng thủ để <b>Bứt phá</b> (50 năng lượng).<br>
   Phòng thủ: giữ để đỡ; bấm đúng lúc đối thủ ra đòn (8 frame đầu) để <b>phản đòn</b>. Phá thủ thắng đỡ/phản đòn; đòn nhanh ngắt được phá thủ.
-  &nbsp; <kbd>B</kbd> bật/tắt CPU (màn chọn), <kbd>`</kbd> hiện hitbox, <kbd>Esc</kbd> về màn chọn. Thông số: xem GAMEPLAY_CORE.md.
+  &nbsp; <kbd>B</kbd> bật/tắt CPU, <kbd>N</kbd> đổi đấu trường (màn chọn), <kbd>`</kbd> hiện hitbox, <kbd>Esc</kbd> về màn chọn. Thông số: xem GAMEPLAY_CORE.md.
 </div>
 <script>
 'use strict';
@@ -37,6 +37,10 @@ const R = {
 const CHARS = [
   { name: 'Warrior', color: '#e5533d', walk: 4.2, jump: 13, taken: 1, enGain: 1.15, desc: '+15% năng lượng khi trúng đòn' },
   { name: 'Guardian', color: '#3d8be5', walk: 3.4, jump: 11.5, taken: 0.88, enGain: 1, desc: '-12% sát thương nhận' },
+  { name: 'Mage', color: '#9c6ade', walk: 3.6, jump: 12, taken: 1.05, enGain: 1, projDmg: 1.2, desc: '+20% sát thương đạn, -5% phòng thủ' },
+  { name: 'Assassin', color: '#4db6ac', walk: 5, jump: 13.5, taken: 1.1, enGain: 1, dodgeLen: 18, desc: 'Nhanh nhất, né hồi 18 frame, -10% phòng thủ' },
+  { name: 'Monk', color: '#ffb74d', walk: 4.4, jump: 13, taken: 1, enGain: 1, parryBonus: 3, desc: 'Cửa sổ parry +3 frame' },
+  { name: 'Ranger', color: '#81c784', walk: 4, jump: 12.5, taken: 1, enGain: 1, cdMul: 0.8, desc: 'Hồi kỹ năng nhanh hơn 20%' },
 ];
 // su/ac/rc = khởi động/đánh trúng/hồi (frame); hs/bs = choáng khi trúng/khi bị đỡ; kb = đẩy lùi
 // skills[0] tấn công (S), [1] phòng thủ (lùi+S), [2] chiến thuật (↓+S). type: (không) = đòn đánh, stance, proj, buff
@@ -65,6 +69,60 @@ const WEAPONS = [
       { name: 'Iron Skin', type: 'buff', su: 10, ac: 0, rc: 12, dur: 180, cd: 720 },
       { name: 'Chain Hook', type: 'proj', su: 14, ac: 1, rc: 24, dmg: 40, spd: 11, life: 30, hs: 26, bs: 12, kb: 0, pull: true, cd: 480 }],
     ult: { name: 'Berserk Smash', su: 8, ac: 8, rc: 34, dmg: 320, rng: 130, hs: 50, bs: 28, kb: 14, launch: 13 } },
+  { name: 'Thương', len: 70, head: 0,
+    light: [
+      { su: 7, ac: 3, rc: 13, dmg: 50, rng: 105, hs: 17, bs: 11, kb: 5 },
+      { su: 8, ac: 3, rc: 20, dmg: 70, rng: 110, hs: 24, bs: 14, kb: 7, launch: 10 }],
+    air: { su: 6, ac: 5, rc: 10, dmg: 55, rng: 90, hs: 18, bs: 10, kb: 3 },
+    gb: { su: 15, ac: 4, rc: 22, dmg: 60, rng: 90, stagger: 45 },
+    skills: [
+      { name: 'Piercing Thrust', su: 10, ac: 8, rc: 20, dmg: 85, rng: 110, hs: 22, bs: 12, kb: 9, dash: 10, cd: 330 },
+      { name: 'Sweep Guard', type: 'stance', su: 3, ac: 26, rc: 22, cd: 420, counter: { dmg: 80, hs: 26, kb: 12 } },
+      { name: 'Spear Barrage', su: 12, ac: 14, rc: 22, dmg: 110, rng: 120, hs: 28, bs: 16, kb: 6, cd: 420 }],
+    ult: { name: 'Dragon Lance', su: 8, ac: 8, rc: 32, dmg: 270, rng: 170, hs: 50, bs: 24, kb: 14, launch: 12 } },
+  { name: 'Song đao', len: 28, head: 0,
+    light: [
+      { su: 3, ac: 2, rc: 7, dmg: 28, rng: 50, hs: 14, bs: 8, kb: 2 },
+      { su: 3, ac: 2, rc: 7, dmg: 30, rng: 50, hs: 14, bs: 8, kb: 2 },
+      { su: 4, ac: 2, rc: 8, dmg: 32, rng: 50, hs: 15, bs: 8, kb: 2 },
+      { su: 5, ac: 3, rc: 16, dmg: 55, rng: 55, hs: 22, bs: 12, kb: 4, launch: 10 }],
+    air: { su: 3, ac: 5, rc: 6, dmg: 35, rng: 50, hs: 16, bs: 8, kb: 2 },
+    gb: { su: 17, ac: 4, rc: 24, dmg: 45, rng: 50, stagger: 40 },
+    skills: [
+      { name: 'Shadow Rush', su: 6, ac: 10, rc: 14, dmg: 70, rng: 50, hs: 22, bs: 10, kb: 6, dash: 15, cd: 270 },
+      { name: 'Phantom Step', type: 'blink', su: 6, ac: 1, rc: 10, cd: 420 },
+      { name: 'Throwing Knives', type: 'proj', su: 8, ac: 1, rc: 12, dmg: 40, spd: 13, life: 45, hs: 14, bs: 8, kb: 2, cd: 300 }],
+    ult: { name: 'Phantom Slash', su: 5, ac: 10, rc: 28, dmg: 240, rng: 90, hs: 50, bs: 22, kb: 10, launch: 13 } },
+  { name: 'Trượng', len: 60, head: 8,
+    light: [
+      { su: 7, ac: 4, rc: 14, dmg: 45, rng: 80, hs: 17, bs: 11, kb: 6 },
+      { su: 9, ac: 4, rc: 20, dmg: 60, rng: 85, hs: 22, bs: 14, kb: 9 }],
+    air: { su: 6, ac: 6, rc: 10, dmg: 45, rng: 70, hs: 16, bs: 10, kb: 4 },
+    gb: { su: 16, ac: 4, rc: 24, dmg: 55, rng: 70, stagger: 45 },
+    skills: [
+      { name: 'Arcane Bolt', type: 'proj', su: 10, ac: 1, rc: 16, dmg: 70, spd: 10, life: 80, hs: 20, bs: 12, kb: 6, cd: 240 },
+      { name: 'Frost Shield', type: 'buff', su: 8, ac: 0, rc: 10, dur: 150, cd: 720 },
+      { name: 'Energy Nova', su: 14, ac: 6, rc: 24, dmg: 90, rng: 120, hs: 26, bs: 14, kb: 14, launch: 9, cd: 420 }],
+    ult: { name: 'Meteor Strike', su: 12, ac: 10, rc: 30, dmg: 280, rng: 220, hs: 50, bs: 26, kb: 12, launch: 14 } },
+  { name: 'Quyền giáp', len: 16, head: 10,
+    light: [
+      { su: 4, ac: 3, rc: 8, dmg: 38, rng: 45, hs: 16, bs: 9, kb: 2 },
+      { su: 4, ac: 3, rc: 9, dmg: 40, rng: 45, hs: 16, bs: 9, kb: 2 },
+      { su: 6, ac: 4, rc: 18, dmg: 70, rng: 50, hs: 26, bs: 13, kb: 4, launch: 12 }],
+    air: { su: 4, ac: 5, rc: 8, dmg: 45, rng: 45, hs: 18, bs: 10, kb: 2 },
+    gb: { su: 12, ac: 5, rc: 18, dmg: 75, rng: 55, stagger: 55 },
+    skills: [
+      { name: 'Meteor Punch', su: 9, ac: 8, rc: 18, dmg: 95, rng: 50, hs: 28, bs: 14, kb: 6, dash: 12, launch: 12, cd: 330 },
+      { name: 'Palm Counter', type: 'stance', su: 2, ac: 24, rc: 18, cd: 360, counter: { dmg: 90, hs: 30, kb: 5, launch: 11 } },
+      { name: 'Ground Slam', su: 15, ac: 6, rc: 22, dmg: 110, rng: 130, hs: 30, bs: 16, kb: 8, cd: 420 }],
+    ult: { name: 'Dragon Fist', su: 6, ac: 8, rc: 30, dmg: 300, rng: 70, hs: 55, bs: 26, kb: 12, launch: 15 } },
+];
+// Đấu trường: lava = độ rộng dung nham ở mỗi mép; shrink = thu hẹp từ giây start, trong over giây, mép vào tới x=to
+const ARENAS = [
+  { name: 'Training Grounds', desc: 'Sàn phẳng, không bẫy – dùng cho xếp hạng', sky: '#1b1f2a', floor: '#2b3245' },
+  { name: 'Lava Forge', desc: 'Hai mép là dung nham: 25 HP/giây khi đứng trên đó', sky: '#2a1712', floor: '#3a2a24', lava: 120, lavaDps: 25 },
+  { name: 'Collapsing Bridge', desc: 'Từ giây 20, hai đầu cầu sụp dần trong 20 giây', sky: '#14202a', floor: '#33404a', shrink: { start: 20, over: 20, to: 170 } },
+  { name: 'Sky Temple', desc: 'Trọng lực thấp, năng lượng tự hồi 4/giây', sky: '#1d1a33', floor: '#3b3560', grav: 0.38, enRegen: 4 },
 ];
 const KEYS = [
   { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], atk: ['KeyF'], skl: ['KeyG'], def: ['KeyH'], ult: ['KeyT'] },
@@ -74,13 +132,15 @@ const KEYS = [
 
 // ===== Trạng thái =====
 const held = new Set();
-const fx = { freeze: 0, texts: [] };
+const fx = { freeze: 0, texts: [], parts: [], shake: 0 };
+let arena = ARENAS[0], arenaIdx = 0, bL = 30, bR = W - 30;
 let scene = 'select', sceneT = 0, frame = 0, cpu = true, showBoxes = false;
 let F = [], P = [], timer = 0, wins = [0, 0], round = 1, roundMsg = '';
 const sel = [{ c: 0, w: 0, ready: false }, { c: 1, w: 1, ready: false }];
 const aiS = { t: 0, move: null, guard: 0 };
 
-const clampX = x => Math.max(30, Math.min(W - 30, x));
+const clampX = x => Math.max(bL, Math.min(bR, x));
+const parryWin = f => R.parryWin + (f.ch.parryBonus || 0);
 const grounded = f => f.y >= GROUND;
 const actionable = f => f.st === 'idle' || f.st === 'walk' || f.st === 'air';
 const STUNNED = ['hit', 'block', 'stag', 'stun'];
@@ -93,6 +153,10 @@ function mkFighter(i, ch, wp) {
 function setSt(f, st, len) { f.st = st; f.t = 0; f.len = len; }
 function startMove(f, kind, mv) { f.st = 'atk'; f.kind = kind; f.mv = mv; f.t = 0; f.hitDone = false; }
 function text(f, s, col = '#fff') { fx.texts.push({ x: f.x, y: f.y - 130, s, col, t: 50 }); }
+function spark(x, y, col, n) {
+  for (let i = 0; i < n; i++)
+    fx.parts.push({ x, y, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 6, col, t: 18 + (Math.random() * 12 | 0) });
+}
 function gain(f, n) { f.en = Math.min(100, f.en + n); }
 function tryUlt(f) {
   if (!f.inp.ult || f.prev.ult || f.en < R.ultCost || !grounded(f)) return false;
@@ -104,7 +168,7 @@ function trySkill(f) {
   if (!f.inp.skl || f.prev.skl || !grounded(f)) return false;
   const n = f.inp.down ? 2 : (f.face > 0 ? f.inp.left : f.inp.right) ? 1 : 0;
   if (f.cds[n] > 0) return false;
-  f.cds[n] = f.wp.skills[n].cd; startMove(f, 'skill', f.wp.skills[n]);
+  f.cds[n] = Math.round(f.wp.skills[n].cd * (f.ch.cdMul || 1)); startMove(f, 'skill', f.wp.skills[n]);
   return true;
 }
 const inStance = f => f.st === 'atk' && f.kind === 'skill' && f.mv.type === 'stance' && f.t > f.mv.su && f.t <= f.mv.su + f.mv.ac;
@@ -120,7 +184,7 @@ function step(f, o) {
     if (Math.abs(o.x - f.x) < R.burstRange && o.st !== 'ko') {
       setSt(o, 'hit', R.burstStun); o.vx = (o.x > f.x ? 1 : -1) * 12; o.combo = 0;
     }
-    fx.freeze = 12; text(f, 'BỨT PHÁ!', '#ffd54a');
+    fx.freeze = 12; fx.shake = 10; text(f, 'BỨT PHÁ!', '#ffd54a');
   }
 
   if (actionable(f)) {
@@ -133,7 +197,7 @@ function step(f, o) {
     }
     else if (trySkill(f)) {}
     else if (pr('def') && grounded(f)) {
-      if (I.down) { setSt(f, 'dodge', R.dodge.len); f.vx = -f.face * R.dodge.spd; }
+      if (I.down) { setSt(f, 'dodge', f.ch.dodgeLen || R.dodge.len); f.vx = -f.face * R.dodge.spd; }
       else {
         setSt(f, 'guard', 0);
         f.parryOk = frame - f.lastParry >= R.parryLock;
@@ -155,6 +219,7 @@ function step(f, o) {
       if (m.type === 'proj' && f.t === m.su + 1)
         P.push({ owner: f, x: f.x + f.face * 30, y: f.y - 60, face: f.face, mv: m, kind: 'proj', hitDone: false, life: m.life });
       if (m.type === 'buff' && f.t === m.su) { f.armor = m.dur; text(f, m.name, '#b0bec5'); }
+      if (m.type === 'blink' && f.t === m.su) { f.x = clampX(o.x - o.face * 50); f.face = o.face; spark(f.x, f.y - 60, '#4db6ac', 10); }
       if (f.hitDone && f.kind !== 'ult' && tryUlt(f)) break;                                 // combo cấp 4
       if (f.kind === 'light' && f.hitDone && trySkill(f)) break;                              // combo cấp 3
       if (f.kind === 'light' && f.hitDone && pr('atk') && f.chain < f.wp.light.length - 1) {  // combo cấp 1
@@ -174,7 +239,7 @@ function step(f, o) {
 
   // vật lý
   if (!grounded(f) || f.vy < 0) {
-    f.vy += GRAV; f.y += f.vy;
+    f.vy += arena.grav || GRAV; f.y += f.vy;
     if (f.y >= GROUND) {
       f.y = GROUND; f.vy = 0;
       if (f.st === 'air' || (f.st === 'atk' && f.kind === 'air')) f.st = 'idle';
@@ -211,7 +276,8 @@ function resolve(a, v, src = a) {
   if (k === 'gb') {
     if (v.st === 'guard' || v.st === 'grdRel' || (v.st === 'atk' && v.mv.type === 'stance')) {
       setSt(v, 'stag', m.stagger); v.vx = a.face * 3; hurt(v, m.dmg);
-      fx.freeze = 10; text(v, 'PHÁ THỦ!', '#ff9f43'); gain(a, R.enHit);
+      fx.freeze = 10; fx.shake = 8; text(v, 'PHÁ THỦ!', '#ff9f43'); gain(a, R.enHit);
+      spark(v.x, v.y - 60, '#ff9f43', 14);
       return 'guardbreak';
     }
     return hit(a, v, { ...m, dmg: m.dmg * 0.6, hs: 20, kb: 4 }, false);
@@ -222,16 +288,16 @@ function resolve(a, v, src = a) {
     v.st = 'idle';  // phản kích xong được hành động ngay để nối combo
     return 'stance';
   }
-  if (v.st === 'guard' && facing && v.parryOk && v.t <= R.parryWin && k !== 'ult') {
+  if (v.st === 'guard' && facing && v.parryOk && v.t <= parryWin(v) && k !== 'ult') {
     if (k !== 'proj') { setSt(a, 'stun', R.parryStun); a.vx = -a.face * 2; }
-    v.st = 'idle'; gain(v, R.enParry);
+    v.st = 'idle'; gain(v, R.enParry); spark(v.x + v.face * 25, v.y - 60, '#ffffff', 12);
     fx.freeze = 14; text(v, 'PHẢN ĐÒN!', '#7ee8fa');
     return 'parry';
   }
   if (v.st === 'guard' && facing) {
     setSt(v, 'block', m.bs); v.vx = src.face * (m.kb * 0.8 + 2);
     if (k === 'ult') hurt(v, m.dmg * R.ultChip);
-    gain(a, R.enBlock); gain(v, R.enBlock); fx.freeze = 3;
+    gain(a, R.enBlock); gain(v, R.enBlock); fx.freeze = 3; spark(v.x + v.face * 25, v.y - 60, '#7ee8fa', 5);
     return 'block';
   }
   const counter = v.st === 'atk' && v.t <= v.mv.su;
@@ -250,9 +316,11 @@ function hit(a, v, m, counter, src = a) {
   v.vx = src.face * (n >= R.comboCap ? 12 : m.kb);
   if (m.pull) { v.x = clampX(a.x + a.face * 60); v.vx = 0; }  // Chain Hook kéo về trước mặt
   if (m.launch || n >= R.comboCap || !grounded(v)) { v.vy = -(m.launch || (n >= R.comboCap ? 9 : 5)); v.y -= 1; }
-  hurt(v, m.dmg * scale * (counter ? R.counterDmg : 1));
+  hurt(v, m.dmg * scale * (counter ? R.counterDmg : 1) * (src.kind === 'proj' ? a.ch.projDmg || 1 : 1));
   gain(a, R.enHit * a.ch.enGain); gain(v, R.enTaken);
   fx.freeze = counter ? 10 : 5;
+  spark(v.x, v.y - 60, counter ? '#ff5e7e' : '#ffe082', counter ? 14 : 8);
+  if (counter || m.launch || src.kind === 'ult') fx.shake = src.kind === 'ult' ? 14 : 6;
   if (counter) text(v, 'COUNTER!', '#ff5e7e');
   return counter ? 'counter' : 'hit';
 }
@@ -264,6 +332,20 @@ function stepProjectiles() {
     if (overlap(box, hurtBox(v)) && !invuln(v)) resolve(p.owner, v, p);
   }
   P = P.filter(p => !p.hitDone && p.life > 0 && p.x > 0 && p.x < W);
+}
+
+// ===== Đấu trường =====
+function updateBounds() {
+  const s = arena.shrink, el = R.roundTime * 60 - timer;
+  const k = s ? Math.max(0, Math.min(1, (el - s.start * 60) / (s.over * 60))) : 0;
+  bL = 30 + k * (s ? s.to - 30 : 0); bR = W - bL;
+}
+function applyArena(f) {
+  if (f.st === 'ko') return;
+  if (arena.lava && grounded(f) && (f.x < arena.lava || f.x > W - arena.lava) && frame % 12 === 0) {
+    hurt(f, arena.lavaDps / 5); spark(f.x, f.y - 5, '#ff7043', 3);
+  }
+  if (arena.enRegen && frame % Math.round(60 / arena.enRegen) === 0) gain(f, 1);
 }
 
 function pushApart() {
@@ -333,6 +415,7 @@ function onKey(c) {
     }
     if (c === 'KeyF') s0.ready = true;
     if (c === 'KeyB') cpu = !cpu;
+    if (c === 'KeyN') arenaIdx = (arenaIdx + 1) % ARENAS.length;
     if (!cpu && !s1.ready) {
       if (c === 'ArrowLeft' || c === 'ArrowRight') s1.c = cyc(s1.c, c === 'ArrowRight' ? 1 : -1, CHARS.length);
       if (c === 'ArrowUp' || c === 'ArrowDown') s1.w = cyc(s1.w, 1, WEAPONS.length);
@@ -347,6 +430,7 @@ function onKey(c) {
 // ===== Vòng trận =====
 function startRound() {
   if (cpu) { sel[1].c = Math.random() * CHARS.length | 0; sel[1].w = Math.random() * WEAPONS.length | 0; }
+  arena = ARENAS[arenaIdx]; bL = 30; bR = W - 30; fx.parts = []; fx.shake = 0;
   F = sel.map((s, i) => mkFighter(i, CHARS[s.c], WEAPONS[s.w]));
   timer = R.roundTime * 60; fx.texts = []; P = []; fx.freeze = 0; Object.assign(aiS, { t: 0, move: null, guard: 0 });
   scene = 'intro'; sceneT = 0;
@@ -355,9 +439,11 @@ function startRound() {
 function tick() {
   frame++; sceneT++;
   fx.texts = fx.texts.filter(t => --t.t > 0);
+  if (fx.shake > 0) fx.shake--;
   if (scene === 'intro' && sceneT > 90) { scene = 'fight'; sceneT = 0; }
   if (scene !== 'fight' && scene !== 'roundEnd') return;
   if (fx.freeze > 0) { fx.freeze--; return; }
+  fx.parts = fx.parts.filter(p => (p.x += p.vx, p.y += p.vy, p.vy += 0.4, --p.t > 0));
 
   F.forEach((f, i) => {
     f.prev = f.inp;
@@ -372,6 +458,7 @@ function tick() {
   stepProjectiles();
 
   if (scene === 'fight') {
+    updateBounds(); F.forEach(applyArena);
     timer--;
     if (F[0].hp === 0 || F[1].hp === 0 || timer <= 0) {
       const w = F[0].hp === F[1].hp ? -1 : (F[0].hp > F[1].hp ? 0 : 1);
@@ -417,7 +504,7 @@ function drawFighter(f) {
   g.restore();
   // khiên đỡ / parry
   if (f.st === 'guard') {
-    const parry = f.parryOk && f.t <= R.parryWin;
+    const parry = f.parryOk && f.t <= parryWin(f);
     g.strokeStyle = parry ? '#ffffff' : '#7ee8fa'; g.lineWidth = parry ? 6 : 3;
     g.beginPath(); g.arc(f.face * 6, -55, 48, f.face > 0 ? -1.1 : Math.PI - 1.1, f.face > 0 ? 1.1 : Math.PI + 1.1); g.stroke();
   }
@@ -500,20 +587,36 @@ function drawSelect() {
     g.fillStyle = s.ready || isCpu ? '#66bb6a' : '#ffd54a';
     g.fillText(s.ready || isCpu ? 'SẴN SÀNG' : `Bấm ${i ? 'Num1 / .' : 'F'} để sẵn sàng`, x + 20, 385);
   });
-  center(`B: ${cpu ? 'đang đấu với CPU – bấm để chơi 2 người' : 'đang chơi 2 người – bấm để đấu CPU'}`, 450, 16, '#aaa');
+  const ar = ARENAS[arenaIdx];
+  center(`Đấu trường (N): ${ar.name} – ${ar.desc}`, 440, 16, '#ffd54a');
+  center(`B: ${cpu ? 'đang đấu với CPU – bấm để chơi 2 người' : 'đang chơi 2 người – bấm để đấu CPU'}`, 470, 16, '#aaa');
 }
 
 function draw() {
-  g.fillStyle = '#1b1f2a'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#2b3245'; g.fillRect(0, GROUND, W, H - GROUND);
-  g.fillStyle = '#39415a'; g.fillRect(0, GROUND, W, 3);
-  if (scene === 'select') return drawSelect();
+  const ar = scene === 'select' ? ARENAS[0] : arena;
+  g.fillStyle = ar.sky; g.fillRect(0, 0, W, H);
+  g.save();
+  if (fx.shake > 0) g.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
+  g.fillStyle = ar.floor; g.fillRect(-20, GROUND, W + 40, H - GROUND);
+  g.fillStyle = '#ffffff22'; g.fillRect(-20, GROUND, W + 40, 3);
+  if (scene === 'select') { g.restore(); return drawSelect(); }
+  if (ar.lava) {
+    g.fillStyle = frame % 20 < 10 ? '#ff5722' : '#ff7043';
+    g.fillRect(-20, GROUND, ar.lava + 20, 8); g.fillRect(W - ar.lava, GROUND, ar.lava + 20, 8);
+  }
+  if (bL > 30) {  // phần cầu đã sụp
+    g.fillStyle = '#000000cc';
+    g.fillRect(-20, GROUND, bL - 10, H - GROUND); g.fillRect(bR + 30, GROUND, W - bR, H - GROUND);
+    g.fillStyle = '#ef5350'; g.fillRect(bL - 32, GROUND - 120, 4, 120); g.fillRect(bR + 28, GROUND - 120, 4, 120);
+  }
   F.forEach(drawFighter);
+  for (const p of fx.parts) { g.fillStyle = p.col; g.fillRect(p.x - 2, p.y - 2, 4, 4); }
   for (const p of P) {
     g.fillStyle = p.mv.pull ? '#90a4ae' : '#b388ff';
     g.beginPath(); g.arc(p.x, p.y, 12, 0, 7); g.fill();
     if (p.mv.pull) { g.strokeStyle = '#90a4ae'; g.lineWidth = 2; g.beginPath(); g.moveTo(p.owner.x, p.y); g.lineTo(p.x, p.y); g.stroke(); }
   }
+  g.restore();
   hud();
   for (const t of fx.texts) {
     g.globalAlpha = Math.min(1, t.t / 20); g.fillStyle = t.col; g.font = 'bold 22px sans-serif'; g.textAlign = 'center';
@@ -587,7 +690,34 @@ if (location.search.includes('test')) {
     step(b, a);
     check(b.st === 'hit' && b.en === 40, 'Combo Breaker cần đủ 50 năng lượng'); }
 
-  fx.freeze = 0; fx.texts = []; P = [];
+  // Giai đoạn 3
+  for (const wp of WEAPONS) {
+    const moves = [...wp.light, wp.air, wp.gb, ...wp.skills, wp.ult];
+    check(wp.skills.length === 3 && moves.every(m => m.su > 0 && m.rc > 0 && (m.type || m.ac > 0) && (m.type || m.stagger || m.dmg > 0)),
+      `Dữ liệu vũ khí ${wp.name} hợp lệ`);
+  }
+  check(CHARS.length === 6 && WEAPONS.length === 6 && ARENAS.length >= 3, 'Đủ 6 nhân vật, 6 vũ khí, ≥3 đấu trường');
+  { const [a, b] = mk(); a.wp = WEAPONS.find(w => w.skills.some(s => s.type === 'blink'));
+    startMove(a, 'skill', a.wp.skills.find(s => s.type === 'blink')); a.t = a.mv.su - 1; a.inp = {}; a.prev = {}; b.x = 500;
+    step(a, b);
+    check(a.x === b.x - b.face * 50 && a.face === b.face, 'Phantom Step dịch chuyển ra sau lưng đối thủ'); }
+  { const [a, b] = mk(); b.ch = CHARS.find(c => c.parryBonus); atk(a, 'light'); guard(b, 10);
+    check(resolve(a, b) === 'parry', 'Monk: vẫn parry ở frame 10'); }
+  { const [a, b] = mk(); atk(a, 'light'); guard(b, 10);
+    check(resolve(a, b) === 'block', 'Nhân vật thường: frame 10 chỉ là đỡ'); }
+  { const [a] = mk(); a.ch = CHARS.find(c => c.cdMul); Object.assign(a, { inp: { skl: true }, prev: {} }); trySkill(a);
+    check(a.cds[0] === Math.round(a.wp.skills[0].cd * a.ch.cdMul), 'Ranger: hồi kỹ năng nhanh hơn'); }
+  { const [a, b] = mk(); a.ch = CHARS.find(c => c.projDmg); resolve(a, b, proj(a, a.wp, 290));
+    check(b.hp === R.hp - Math.round(60 * a.ch.projDmg), 'Mage: tăng sát thương đạn'); }
+  { const [a] = mk(); arena = ARENAS.find(r => r.lava); a.x = 50; frame = 0; applyArena(a);
+    check(a.hp === R.hp - Math.round(arena.lavaDps / 5), 'Lava Forge: dung nham gây sát thương ở mép'); }
+  { arena = ARENAS.find(r => r.shrink); timer = 0; updateBounds();
+    check(bL === arena.shrink.to && bR === W - arena.shrink.to, 'Collapsing Bridge: đấu trường thu hẹp hết cỡ');
+    timer = R.roundTime * 60; updateBounds();
+    check(bL === 30, 'Collapsing Bridge: đầu hiệp chưa sụp'); }
+  arena = ARENAS[0]; updateBounds(); frame = 0; timer = 0;
+
+  fx.freeze = 0; fx.texts = []; fx.parts = []; fx.shake = 0; P = [];
   console.log(`Self-check: ${ok}/${total} đạt`);
 }
 
